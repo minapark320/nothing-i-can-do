@@ -495,7 +495,7 @@ function call(){
  if(!canCall())return;
  helperCharge=0;stumbleUntil=0;closeTime=0;
  event={called:true,time:0,phase:'approach',grabStart:0};
- d.waypoint=null;j.waypoint=null;
+ d.escape=null;d.waypoint=null;j.waypoint=null;
  note(620,.12);note(880,.11,.04,.09);
 }
 $('helper').onclick=call;
@@ -529,16 +529,30 @@ function grabNearby(){
  startGrab();
  return true;
 }
-function followHangil(dt){
- const heading=h.running?Math.atan2(h.dy,h.dx):0;
- for(const offset of [2.53,-2.53,1.57,-1.57,3.14,0]){
-  const angle=heading+offset;
-  const target={x:h.x+Math.cos(angle)*29,y:h.y+Math.sin(angle)*29};
-  if(!pass(target.x,target.y))continue;
-  if(dist(d,target)>6)pursue(d,target,dist(h,d)>43?178:143,dt);
-  return;
+const DEOKHYUNG_RANGE=108;
+function evadeJagyeong(dt){
+ const separation=dist(h,d), threat=dist(j,d);
+ if(!d.escape||elapsed>=d.replan||dist(d,d.escape)<7||dist(h,d.escape)>DEOKHYUNG_RANGE+8){
+  d.escape=null;d.replan=elapsed+.37;
+  let best=-Infinity;
+  const away=Math.atan2(d.y-j.y,d.x-j.x);
+  for(let i=0;i<10;i++){
+   const angle=away+i*Math.PI/5;
+   const target={x:d.x+Math.cos(angle)*37,y:d.y+Math.sin(angle)*37};
+   const gap=dist(h,target);
+   if(gap>DEOKHYUNG_RANGE||!pass(target.x,target.y))continue;
+   const clear=pass((d.x+target.x)/2,(d.y+target.y)/2);
+   const score=Math.min(114,dist(j,target))*.9-Math.abs(gap-75)*.68-(clear?0:40);
+   if(score>best){best=score;d.escape=target}
+  }
+  if(!d.escape){
+   const target={x:h.x+(d.x-h.x)*.59,y:h.y+(d.y-h.y)*.59};
+   d.escape=pass(target.x,target.y)?target:h;
+  }
+  d.waypoint=null;
  }
- if(dist(h,d)>33)pursue(d,h,160,dt);
+ const speed=separation>DEOKHYUNG_RANGE?174:threat<66?134:91;
+ pursue(d,d.escape,speed,dt);
 }
 function updateDistraction(dt){
  if(!event)return false;
@@ -546,7 +560,7 @@ function updateDistraction(dt){
  const duration=event.called?HELPER_DURATION:WALKBY_GRAB;
  if(event.time>=duration){
   event=null;contactAfter=elapsed+WALKBY_COOLDOWN;
-  d.waypoint=null;j.waypoint=null;
+  d.escape=null;d.waypoint=null;j.waypoint=null;
   return false;
  }
  if(event.phase==='approach'){
@@ -555,7 +569,7 @@ function updateDistraction(dt){
  }else if(event.phase==='grab'){
   if(event.called&&event.time-event.grabStart>=WALKBY_GRAB)event.phase='recover';
  }else{
-  followHangil(dt);
+  evadeJagyeong(dt);
  }
  return true;
 }
@@ -597,7 +611,7 @@ function update(dt){
  if(!updateDistraction(dt)){
   const lead=Math.min(13,elapsed*.85), prediction={x:h.x+x/mag*lead,y:h.y+y/mag*lead};
   if(!isStumbling())pursue(j,pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,speed+catchup,dt);
-  followHangil(dt);
+  evadeJagyeong(dt);
   if(isStumbling()||grabNearby())return;
   const gap=dist(h,j);
   if(gap<39&&elapsed>=nearBeat){note(110,.13,.036);nearBeat=elapsed+.5}
@@ -845,7 +859,7 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'||dist(h,d)>43?'run':dist(h,d)>27||h.running?'walk':'idle'):'idle'],[j,'j',mode==='play'&&!event?(isStumbling()?'sit':'run'):'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'||dist(j,d)<66||dist(h,d)>DEOKHYUNG_RANGE?'run':'walk'):'idle'],[j,'j',mode==='play'&&!event?(isStumbling()?'sit':'run'):'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
@@ -933,6 +947,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
