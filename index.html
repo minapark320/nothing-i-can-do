@@ -46,17 +46,26 @@ const jagyeongLines=[
  '할 수 있는 게 할 줄 아는 게',
  '하나도 없어 하나도 없어'
 ];
-const blocks=[
+const buildings=[
  [0,76,90,63,'shop','CAFÉ'],[233,78,87,89,'shop','PÂTISSERIE'],
- [0,166,72,59,'shop','洋裝店'],[251,193,69,54,'shop','商行'],
+ [0,193,72,44,'shop','洋裝店'],[251,193,69,54,'shop','商行'],
  [0,247,89,46,'shop','茶館'],[242,247,78,46,'shop','CINÉMA'],
  [0,317,71,58,'shop','旅館'],[251,356,69,72,'shop','商行'],
- [141,88,29,17,'cart'],[87,177,19,12,'bike'],
- [110,220,23,17,'news'],[226,189,17,14,'cargo'],
- [188,317,24,15,'bench'],[81,365,16,12,'cargo'],[163,407,13,13,'pot']
+ [0,0,67,65,'shop','商行'],[252,0,68,65,'shop','商行'],
+ [0,431,70,49,'shop','商行'],[249,431,71,49,'shop','商行']
 ];
-const park=document.createElement('canvas');park.width=W;park.height=H;
-const p=park.getContext('2d');
+const streetProps=[
+ [64,169,18,19,'cargo'],[87,177,19,12,'bike'],[226,189,17,14,'cargo'],[81,365,16,12,'cargo']
+];
+const layouts=[
+ [...buildings,...streetProps,[141,88,29,17,'cart'],[108,37,24,12,'cargo'],
+  [110,220,23,17,'news'],[129,195,22,14,'bench'],[203,52,27,16,'news'],
+  [198,300,24,15,'bench'],[166,365,22,15,'cart'],[163,407,13,13,'pot']],
+ [...buildings,...streetProps,[116,100,28,16,'cart'],[151,46,23,13,'cargo'],
+  [132,230,23,17,'news'],[117,196,25,14,'bench'],[200,96,28,16,'news'],
+  [208,298,20,16,'cargo'],[176,376,24,15,'cart'],[156,411,13,13,'pot']]
+];
+const layoutIndex=(column,row)=>((column+row)%2+2)%2;
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function paving(ctx,y0,y1){
  rect(ctx,'#394861',0,y0,W,y1-y0);
@@ -174,6 +183,7 @@ function storefront(ctx,x,y,w,h,sign){
  glow.addColorStop(0,'#efad765b');glow.addColorStop(1,'#efad7600');
  ctx.fillStyle=glow;ctx.fillRect(center-27,foot,54,27);
 }
+function drawStreetTile(p,blocks){
 paving(p,0,TILE);
 for(const [x,y,w,h] of [[210,169,110,22],[0,294,114,22],[209,294,111,22]]){
  rect(p,'#394861',x,y,w,h);
@@ -231,7 +241,7 @@ for(const [x,y,w,h,type,sign] of blocks){
   }
  }
 }
-function alleyDetails(){
+function alleyDetails(p){
  for(const [x,y] of [[104,129],[231,179],[96,224],[224,278],[86,319],[252,369]]){
   const glow=p.createRadialGradient(x,y+11,1,x,y+11,43);
   glow.addColorStop(0,'#e8b28372');glow.addColorStop(.36,'#caa68338');glow.addColorStop(1,'#caa68300');
@@ -254,7 +264,7 @@ function alleyDetails(){
   }
  }
 }
-alleyDetails();
+alleyDetails(p);
 function drawPot(ctx,x,y){
  rect(ctx,'#382d414a',x-6,y+5,15,4);
  rect(ctx,'#956156',x-4,y,9,8);
@@ -264,6 +274,13 @@ function drawPot(ctx,x,y){
  rect(ctx,'#a2a577',x-3,y-9,5,2);
 }
 for(const [x,y] of [[101,130],[239,172],[102,285],[235,319],[78,355]])drawPot(p,x,y);
+}
+const parks=layouts.map(blocks=>{
+ const art=document.createElement('canvas');
+ art.width=W;art.height=TILE;
+ drawStreetTile(art.getContext('2d'),blocks);
+ return art;
+});
 const costumes={
  h:{hat:'#33364a',shine:'#5b647c',shirt:'#414c5b',vest:'#77786f',edge:'#a3a092',scarf:'#293448',cuff:'#8b778d'},
  d:{hat:'#737582',shine:'#9b9ca5',shirt:'#65636a',vest:'#414651',edge:'#656c77',scarf:'#373842',cuff:'#66636a'},
@@ -325,8 +342,9 @@ function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
   px(frame,0,-29,3,1);
   if(moving){px(ink,-2,-31,2,1);px(ink,5,-32,2,1)}
  }else if(driver){
-  px(kit.hat,-8,-36,16,5);px(kit.hat,-8,-32,4,4);
-  px(kit.hat,4,-33,4,4);px(kit.hat,-5,-33,8,3);px(kit.hat,0,-30,3,2);px(kit.shine,-5,-35,8,1);
+  px(kit.hat,-6,-39,12,2);px(kit.hat,-8,-37,16,2);
+  px(kit.hat,-9,-35,18,5);px(kit.hat,-9,-30,3,3);px(kit.hat,7,-30,2,3);
+  px(kit.shine,-6,-37,9,1);px(kit.shine,-7,-36,3,1);
  }else{
   const rock=caught?stride:0;
   px(ink,-8+rock,-40,16,8);px(ink,-11+rock,-34,23,4);
@@ -437,9 +455,15 @@ function startChase(){
 const tileY=y=>((y%TILE)+TILE)%TILE;
 const tileX=x=>((x%W)+W)%W;
 function pass(x,y){
+ const column=Math.floor(x/W),row=Math.floor(y/TILE);
  const localY=tileY(y),localX=tileX(x);
- return !blocks.some(([a,b,w,h])=>localY>b-7&&localY<b+h+7&&
-  (localX>a-7&&localX<a+w+7||localX+W>a-7&&localX+W<a+w+7||localX-W>a-7&&localX-W<a+w+7));
+ const hits=(col,rr,lx,ly)=>layouts[layoutIndex(col,rr)].some(([a,b,w,h])=>
+  ly>b-7&&ly<b+h+7&&lx>a-7&&lx<a+w+7);
+ if(hits(column,row,localX,localY))return false;
+ if(localX<7&&hits(column-1,row,localX+W,localY))return false;
+ if(localX>W-7&&hits(column+1,row,localX-W,localY))return false;
+ if(localY<7&&hits(column,row-1,localX,localY+TILE))return false;
+ return !(localY>TILE-7&&hits(column,row+1,localX,localY-TILE));
 }
 function move(a,x,y,dt){
  const xx=a.x+x*dt, yy=a.y+y*dt;
@@ -472,7 +496,7 @@ function pursue(a,target,speed,dt){
  if(!a.waypoint||dist(a,a.waypoint)<5||blocked(a,a.waypoint)){
   let score=Infinity;
   a.waypoint=null;
-  for(const offset of [-1,0,1])for(const side of [-1,0,1])for(const [localX,localY,w,h] of blocks){
+  for(const offset of [-1,0,1])for(const side of [-1,0,1])for(const [localX,localY,w,h] of layouts[layoutIndex(Math.floor(a.x/W)+side,Math.floor(a.y/TILE)+offset)]){
    const x=(Math.floor(a.x/W)+side)*W+localX;
    const y=(Math.floor(a.y/TILE)+offset)*TILE+localY;
    for(const corner of [{x:x-9,y:y-9},{x:x+w+9,y:y-9},{x:x-9,y:y+h+9},{x:x+w+9,y:y+h+9}]){
@@ -498,7 +522,7 @@ function call(){
  if(!canCall())return;
  helperCharge=0;stumbleUntil=0;closeTime=0;
  event={called:true,time:0,phase:'approach',grabStart:0};
- d.escape=null;d.waypoint=null;j.waypoint=null;
+ d.escape=null;d.escort=null;d.waypoint=null;j.waypoint=null;
  note(620,.12);note(880,.11,.04,.09);
 }
 $('helper').onclick=call;
@@ -532,13 +556,15 @@ function grabNearby(){
  startGrab();
  return true;
 }
-const DEOKHYUNG_RANGE=108, DEOKHYUNG_DANGER=62;
+const DEOKHYUNG_RANGE=108, DEOKHYUNG_DANGER=49;
 function evadeJagyeong(dt){
  const separation=dist(h,d), threat=dist(j,d);
  const beforeX=d.x,beforeY=d.y;
- if(threat<DEOKHYUNG_DANGER){
-  if(!d.escape||elapsed>=d.replan||dist(d,d.escape)<7||dist(h,d.escape)>DEOKHYUNG_RANGE+8){
-   d.escape=null;d.replan=elapsed+.26;
+ d.evading=threat<(d.evading?68:DEOKHYUNG_DANGER);
+ if(d.evading){
+  d.escort=null;
+  if(!d.escape||elapsed>=d.replan||dist(d,d.escape)<6||dist(h,d.escape)>DEOKHYUNG_RANGE+8){
+   d.escape=null;d.replan=elapsed+.52;
    let best=-Infinity;
    const away=Math.atan2(d.y-j.y,d.x-j.x);
    for(let i=0;i<10;i++){
@@ -552,25 +578,31 @@ function evadeJagyeong(dt){
    }
    d.waypoint=null;
   }
-  if(d.escape)pursue(d,d.escape,134,dt);
+  if(d.escape)pursue(d,d.escape,117,dt);
   else if(separation>DEOKHYUNG_RANGE)pursue(d,h,164,dt);
  }else{
   if(d.escape){d.escape=null;d.waypoint=null}
-  if(h.running){d.travelX=h.dx;d.travelY=h.dy}
-  if(h.running||separation>DEOKHYUNG_RANGE||separation<31){
-   const heading=Math.atan2(d.travelY??0,d.travelX??1);
-   for(const offset of [2.08,-2.08,2.75,-2.75]){
-    const target={x:h.x+Math.cos(heading+offset)*53,y:h.y+Math.sin(heading+offset)*53};
-    if(!pass(target.x,target.y))continue;
-    if(dist(d,target)>7)pursue(d,target,separation>77?173:separation>47?155:131,dt);
-    break;
-   }
+  if(h.running){
+   const ease=1-Math.exp(-dt*3);
+   d.travelX=(d.travelX??h.dx)+(h.dx-(d.travelX??h.dx))*ease;
+   d.travelY=(d.travelY??h.dy)+(h.dy-(d.travelY??h.dy))*ease;
   }
+  if(h.running||separation>DEOKHYUNG_RANGE||separation<31){
+   if(!d.escort||elapsed>=d.escortAt||dist(h,d.escort)>105||dist(d,d.escort)<7){
+    d.escort=null;d.escortAt=elapsed+.45;d.waypoint=null;
+    const heading=Math.atan2(d.travelY??0,d.travelX??1);
+    for(const offset of [2.08,-2.08,2.75,-2.75]){
+     const target={x:h.x+Math.cos(heading+offset)*55,y:h.y+Math.sin(heading+offset)*55};
+     if(pass(target.x,target.y)){d.escort=target;break}
+    }
+   }
+   if(d.escort&&dist(d,d.escort)>7)pursue(d,d.escort,separation>89?176:separation>55?151:104,dt);
+  }else d.escort=null;
  }
  d.moving=Math.hypot(d.x-beforeX,d.y-beforeY)>dt*12;
 }
 function deokhyungGlance(){
- if(mode!=='play'||event||!h.running||!d.moving||dist(j,d)<DEOKHYUNG_DANGER)return 0;
+ if(mode!=='play'||event||!h.running||!d.moving||d.evading)return 0;
  if(elapsed%6.8<6.22)return 0;
  return h.x<d.x?-1:1;
 }
@@ -580,7 +612,7 @@ function updateDistraction(dt){
  const duration=event.called?HELPER_DURATION:WALKBY_GRAB;
  if(event.time>=duration){
   event=null;contactAfter=elapsed+WALKBY_COOLDOWN;
-  d.escape=null;d.waypoint=null;j.waypoint=null;
+  d.escape=null;d.escort=null;d.waypoint=null;j.waypoint=null;
   return false;
  }
  if(event.phase==='approach'){
@@ -824,16 +856,17 @@ function cabCallout(ox,oy,time,visible){
 function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
  pedicab(tile,t);
- const clock=(t+Math.abs(tile/TILE)*2.7)%15;
- if(clock<11.8){
-  const x=281-Math.min(clock,5.4)*4.8;
-  const y=tile+335+clock*12.4;
-  streetPerson(x,y,'cinema',t,1,1,'front');
+ const clock=(t+Math.abs(tile/TILE)*2.7+Math.abs(originX/W)*1.6)%13;
+ if(clock<3.8){
+  const crossing=clock>=.8;
+  const x=crossing?280+(clock-.8)*17:280;
+  const y=tile+(crossing?305:292+clock*16.25);
+  streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
- const near=Math.hypot(h.x-originX-57,h.y-(tile+225))<87;
+ const near=Math.hypot(h.x-originX-57,h.y-(tile+237))<87;
  if(near&&t%2.2<.72){
   const visible=Math.min(1,(t%2.2)*10);
-  const y=tile+224;
+  const y=tile+236;
   rect(c,'#4a283e',24,y-24,24,24);
   streetPerson(36,y+8-4*visible,'tailor',t,1);
   rect(c,'#8b4054',24,y-24,5,23);rect(c,'#8b4054',43,y-24,5,23);
@@ -866,7 +899,7 @@ function draw(t){
  const left=camera.x,right=left+W/camera.zoom;
  for(let y=Math.floor(top/TILE)*TILE;y<bottom;y+=TILE){
   for(let x=Math.floor(left/W)*W;x<right;x+=W){
-   c.drawImage(park,0,0,W,TILE,x,y,W,TILE);
+   c.drawImage(parks[layoutIndex(x/W,y/TILE)],0,0,W,TILE,x,y,W,TILE);
    c.save();c.translate(x,0);
    streetLife(y,t,x);
    c.restore();
@@ -880,7 +913,7 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(dist(j,d)<DEOKHYUNG_DANGER||h.running?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isStumbling()?'sit':'run'):'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(d.evading?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isStumbling()?'sit':'run'):'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
@@ -968,6 +1001,9 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
 
 
 
