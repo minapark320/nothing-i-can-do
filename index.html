@@ -17,8 +17,8 @@ footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;backgrou
 
 <main data-phase="intro" style="background:#000">
 <canvas id="field" width="320" height="490" aria-label="상하이 골목 추격전"></canvas>
-<header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>바람</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
-<footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>바람</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
+<header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>자전거</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
+<footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>자전거</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
 <button id="skip" hidden>건너뛰기</button>
 <div id="cover" class="cover" hidden><div class="card"><h1 id="title">붙잡혔다!</h1><p id="summary"></p><button id="start">다시 도전</button></div></div>
 </main>
@@ -57,16 +57,16 @@ const jagyeongLines=[
 ];
 const buildings=[
  [53,78,37,61,'shop','CAFÉ'],[233,78,38,65,'shop','PÂTISSERIE'],
- [54,199,31,28,'shop','洋裝店'],[251,192,24,33,'shop','商行'],
- [55,265,34,32,'shop','茶館'],[242,262,33,31,'shop','CINÉMA'],
+ [123,250,51,45,'shop','洋裝店'],[251,192,24,33,'shop','商行'],
+ [43,265,35,32,'shop','茶館'],[242,262,33,31,'shop','CINÉMA'],
  [52,346,34,35,'shop','旅館'],[251,356,28,64,'shop','商行'],
  [-SIDE_SPACE,0,67+SIDE_SPACE,37,'shop','商行'],[252,0,68+SIDE_SPACE,37,'shop','商行'],
  [-SIDE_SPACE,431,70+SIDE_SPACE,49,'shop','商行'],[249,431,71+SIDE_SPACE,49,'shop','商行']
 ];
 const streetProps=[
  [84,185,16,12,'bike'],[227,210,17,14,'cargo'],
- [116,93,38,15,'cart'],[111,237,25,14,'news'],
- [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[128,254,20,13,'bench'],[184,120,13,13,'pot']
+ [116,93,38,15,'cart'],[108,224,24,14,'news'],
+ [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[184,120,13,13,'pot']
 ];
 const streetLayouts=[
  [...buildings,...streetProps],
@@ -170,12 +170,28 @@ function storefront(ctx,x,y,w,h,sign){
   rect(ctx,'#f4cfb0',center-6,eave+5,12,2);
   rect(ctx,'#e7a5ab',center-4,eave+2,8,3);
  }else if(sign==='洋裝店'){
-  rect(ctx,'#332846',center-13,foot-26,26,26);
-  rect(ctx,'#773347',center-11,foot-25,22,24);
-  for(let i=-10;i<12;i+=4)rect(ctx,i%8===2?'#9e4958':'#522a43',center+i,foot-25,2,24);
-  rect(ctx,'#dcaa80',center-12,foot-27,24,3);
-  rect(ctx,'#9a7f85',x+9,foot-18,12,14);
-  rect(ctx,'#e1c8b4',x+14,foot-16,3,3);rect(ctx,'#c2a9ac',x+12,foot-13,7,7);
+  rect(ctx,'#4e334c',center-13,foot-27,26,27);
+  rect(ctx,'#21182f',center-10,foot-25,20,25);
+  for(const side of [-1,1]){
+   const edge=center+side*8;
+   rect(ctx,'#742d46',edge-3,foot-25,7,20);
+   rect(ctx,'#a34754',edge-2,foot-23,3,17);
+   rect(ctx,'#7d354c',edge-4,foot-25,8,5);
+   rect(ctx,'#d2a477',edge-3,foot-12,7,1);
+  }
+  rect(ctx,'#dcaa80',center-13,foot-27,26,2);
+  rect(ctx,'#97807f',center-11,foot-2,22,2);
+  for(const stand of [x+6,x+w-7]){
+   rect(ctx,'#2e283c',stand-5,foot-19,10,18);
+   rect(ctx,'#715d6d',stand-4,foot-18,8,16);
+   rect(ctx,'#dfc4a9',stand-1,foot-16,3,3);
+   rect(ctx,'#2e3447',stand-4,foot-13,8,7);
+   rect(ctx,'#ece1d2',stand-1,foot-13,3,4);
+   rect(ctx,'#a85868',stand,foot-12,1,2);
+   rect(ctx,'#2a2e41',stand-3,foot-6,2,4);
+   rect(ctx,'#2a2e41',stand+2,foot-6,2,4);
+   rect(ctx,'#b39882',stand-4,foot-2,8,1);
+  }
  }else if(sign==='CINÉMA'){
   rect(ctx,'#342c50',x+4,eave+5,w-8,16);
   rect(ctx,'#855672',x+7,eave+3,w-14,4);
@@ -198,7 +214,7 @@ function drawStreetTile(p,blocks){
 paving(p,0,TILE);
 for(const [x,y,w,h] of [
  [0,149,114,45],[210,149,110,43],[0,294,114,41],[209,294,111,41],
- [8,62,39,336],[12,239,109,20],[209,234,106,22],[11,307,105,14],[281,62,34,362],
+ [8,62,39,336],[12,239,109,20],[82,245,39,65],[182,246,53,63],[209,234,106,22],[11,307,105,14],[281,62,34,362],
  [12,61,102,15],[209,61,105,15],[9,247,104,15],[209,246,106,12],
  [12,386,102,14],[210,426,103,12]
 ]){
@@ -939,7 +955,7 @@ function hud(){
  const state=active?'active':canRide()?'ready':'charging';
  const text=riding?left.toFixed(1)+'초':active?'오는 중':state==='ready'?'사용 가능':charge+'%';
  $('time').textContent=fmt(elapsed);$('status').textContent=text;
- ability('helper',active?left/WIND_DURATION:windCharge/WIND_CHARGE,state,'바람 '+text);
+ ability('helper',active?left/WIND_DURATION:windCharge/WIND_CHARGE,state,'자전거 '+text);
  $('helper').querySelector('i').dataset.left=riding?left.toFixed(1):'';
 }
 function bubble(a,text,accent=false,lineLimit=74){
@@ -1121,6 +1137,34 @@ function cabCallout(ox,oy,time,visible){
  c.save();c.globalAlpha=.44*Math.min(1,(until-time)*5);
  bubble(actor,text);c.restore();
 }
+function tailorDance(tile,time,originX){
+ const cycle=(time+(tile/TILE+originX/STREET_WIDTH)*2.23)%12;
+ const clock=(cycle+12)%12;
+ if(clock<.9||clock>=5.9)return;
+ const dancing=clock>=1.85&&clock<5.05;
+ const emerge=dancing?1:clock<1.85?(clock-.9)/.95:(5.9-clock)/.85;
+ const phase=time*5.3+tile/TILE;
+ const sway=dancing?Math.sin(phase):0;
+ const leg=Math.floor(phase/Math.PI)%2===0?1:-1;
+ const x=149+sway*5,y=tile+291+emerge*19-Math.abs(sway)*2;
+ c.save();c.translate(Math.round(x),Math.round(y));c.scale(.72,.72);
+ rect(c,'#25233388',-9,0,18,3);
+ rect(c,'#2b2538',-5-leg*2,-9,4,9);rect(c,'#343245',3+leg*2,-9,4,9);
+ rect(c,'#171522',-5-leg*2,-1,5,2);rect(c,'#171522',3+leg*2,-1,5,2);
+ rect(c,'#3e2949',-8,-19,16,14);rect(c,'#5d3b60',-8,-18,5,13);
+ rect(c,'#74506e',4,-17,5,12);rect(c,'#89647a',-8,-6,5,1);
+ rect(c,'#fcdfc6',-2,-19,5,9);
+ for(let i=0;i<3;i++)rect(c,'#c9909e',-2,-17+i*2,4+i%2,1);
+ rect(c,'#633c61',-13,-15-leg*3,7,4);rect(c,'#633c61',6,-15+leg*3,7,4);
+ rect(c,'#e5b5a8',-14,-15-leg*3,3,3);rect(c,'#e5b5a8',11,-15+leg*3,3,3);
+ rect(c,'#2b2538',-6,-29,13,11);rect(c,'#dfb3a8',-5,-27,11,8);
+ rect(c,'#2d2338',-6,-27,5,3);rect(c,'#2d2338',1,-27,6,3);rect(c,'#2d2338',-1,-26,3,1);
+ rect(c,'#d8c7ce',-5,-26,3,1);rect(c,'#d8c7ce',2,-26,3,1);
+ rect(c,'#7f5366',0,-21,3,1);
+ rect(c,'#272236',-8,-31,17,4);rect(c,'#53405a',-5,-33,12,3);
+ rect(c,'#815d72',-4,-32,9,1);rect(c,'#332a41',2,-34,3,2);
+ c.restore();
+}
 function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
  pedicab(tile,t,originX);
@@ -1131,14 +1175,7 @@ function streetLife(tile,t,originX=0){
   const y=tile+(crossing?306:293+clock*13);
   streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
- const near=Math.hypot(h.x-originX-SIDE_SPACE-58,h.y-(tile+237))<87;
- if(near&&t%2.2<.72){
-  const visible=Math.min(1,(t%2.2)*10);
-  const y=tile+236;
-  rect(c,'#4a283e',46,y-24,24,24);
-  streetPerson(58,y+8-4*visible,'tailor',t,1);
-  rect(c,'#8b4054',46,y-24,5,23);rect(c,'#8b4054',65,y-24,5,23);
- }
+ tailorDance(tile,t,originX);
 }
 function drawPursuerArrow(){
  if(mode!=='play')return;
@@ -1280,6 +1317,9 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
 
 
 
