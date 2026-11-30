@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="assets/galmuri.css"><link rel="stylesheet" href="art.css"><style>
 footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;background:none}
-#helper{min-width:88px;min-height:91px;padding:4px 0 0;font-size:13px}
+#helper{touch-action:none;min-width:88px;min-height:91px;padding:4px 0 0;font-size:13px}
 #helper .disc{width:76px;height:76px}
 #helper .disc i{width:64px;height:64px}
 #helper .disc canvas{width:48px;height:48px}
@@ -26,6 +26,7 @@ footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;backgrou
 'use strict';
 const $=id=>document.getElementById(id);
 const main=document.querySelector("main"); const canvas=$('field'), c=canvas.getContext('2d'), W=320,H=490;
+const SIDE_SPACE=48, STREET_WIDTH=W+SIDE_SPACE*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
@@ -56,23 +57,24 @@ const jagyeongLines=[
 ];
 const buildings=[
  [53,78,37,61,'shop','CAFÉ'],[233,78,38,65,'shop','PÂTISSERIE'],
- [54,199,31,33,'shop','洋裝店'],[251,192,24,33,'shop','商行'],
+ [54,199,31,28,'shop','洋裝店'],[251,192,24,33,'shop','商行'],
  [55,265,34,32,'shop','茶館'],[242,262,33,31,'shop','CINÉMA'],
- [52,336,34,45,'shop','旅館'],[251,356,28,64,'shop','商行'],
- [0,0,67,51,'shop','商行'],[252,0,68,51,'shop','商行'],
- [0,431,70,49,'shop','商行'],[249,431,71,49,'shop','商行']
+ [52,346,34,35,'shop','旅館'],[251,356,28,64,'shop','商行'],
+ [-SIDE_SPACE,0,67+SIDE_SPACE,37,'shop','商行'],[252,0,68+SIDE_SPACE,37,'shop','商行'],
+ [-SIDE_SPACE,431,70+SIDE_SPACE,49,'shop','商行'],[249,431,71+SIDE_SPACE,49,'shop','商行']
 ];
 const streetProps=[
  [84,185,16,12,'bike'],[227,210,17,14,'cargo'],
  [116,93,38,15,'cart'],[111,237,25,14,'news'],
  [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[128,254,20,13,'bench'],[184,120,13,13,'pot']
 ];
-const layouts=[
+const streetLayouts=[
  [...buildings,...streetProps],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
    :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop)]
 ];
+const layouts=streetLayouts.map(blocks=>blocks.map(([x,...rest])=>[x+SIDE_SPACE,...rest]));
 const layoutIndex=(column,row)=>((column+row)%2+2)%2;
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function paving(ctx,y0,y1){
@@ -289,10 +291,16 @@ function drawPot(ctx,x,y){
 }
 for(const [x,y] of [[101,130],[239,172],[102,285],[235,319],[78,355]])drawPot(p,x,y);
 }
-const parks=layouts.map(blocks=>{
+const parks=streetLayouts.map(blocks=>{
  const art=document.createElement('canvas');
- art.width=W;art.height=TILE;
- drawStreetTile(art.getContext('2d'),blocks);
+ art.width=STREET_WIDTH;art.height=TILE;
+ const p=art.getContext('2d');
+ rect(p,'#44546d',0,0,STREET_WIDTH,TILE);
+ for(let y=0;y<TILE;y+=11)for(const x of [0,STREET_WIDTH-SIDE_SPACE]){
+  for(let i=0;i<SIDE_SPACE;i+=12)rect(p,(y+i)%3?'#4a5971':'#515e74',x+i,y,11,10);
+ }
+ p.translate(SIDE_SPACE,0);
+ drawStreetTile(p,blocks);
  return art;
 });
 const costumes={
@@ -396,7 +404,7 @@ function followCamera(dt){
  const ease=1-Math.exp(-dt*10);
  if(mode==='intro'){
   camera.zoom=INTRO_ZOOM;
-  camera.x=clamp(h.x-W/(2*camera.zoom),0,W-W/camera.zoom);
+  camera.x=clamp(h.x-W/(2*camera.zoom),0,STREET_WIDTH-W/camera.zoom);
   camera.y=h.y-H/(2*camera.zoom*DEPTH);
   return;
  }
@@ -406,7 +414,7 @@ function followCamera(dt){
  camera.x+=(x-camera.x)*ease;
  camera.y+=(y-camera.y)*ease;
 }
-function resetActors(){h={x:150,y:320,face:1};j={x:164,y:112,face:-1};d={x:193,y:325,face:-1}}
+function resetActors(){h={x:150+SIDE_SPACE,y:320,face:1};j={x:164+SIDE_SPACE,y:112,face:-1};d={x:193+SIDE_SPACE,y:325,face:-1}}
 resetActors();
 const keys=new Set(), input={x:0,y:0};
 let gesture=null;
@@ -462,7 +470,7 @@ function launch(){
  resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
  sprintUntil=sprintAgain=0;jagyeongLineIndex=0;sprintSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
  $('cover').hidden=true;$('skip').hidden=true;
- Object.assign(d,{x:171,y:305,face:-1});Object.assign(j,{x:190,y:288,face:-1});note(310)
+ Object.assign(d,{x:171+SIDE_SPACE,y:305,face:-1});Object.assign(j,{x:190+SIDE_SPACE,y:288,face:-1});note(310)
  hud();
 }
 $('start').onclick=()=>{unlock();launch()};
@@ -473,16 +481,16 @@ function startChase(){
  $('skip').hidden=true;note(530,.18);
 }
 const tileY=y=>((y%TILE)+TILE)%TILE;
-const tileX=x=>((x%W)+W)%W;
+const tileX=x=>((x%STREET_WIDTH)+STREET_WIDTH)%STREET_WIDTH;
 const HANGIL_CLEARANCE=4;
 function pass(x,y,clearance=7){
- const column=Math.floor(x/W),row=Math.floor(y/TILE);
+ const column=Math.floor(x/STREET_WIDTH),row=Math.floor(y/TILE);
  const localY=tileY(y),localX=tileX(x);
  const hits=(col,rr,lx,ly)=>layouts[layoutIndex(col,rr)].some(([a,b,w,h])=>
   ly>b-clearance&&ly<b+h+clearance&&lx>a-clearance&&lx<a+w+clearance);
  if(hits(column,row,localX,localY))return false;
- if(localX<clearance&&hits(column-1,row,localX+W,localY))return false;
- if(localX>W-clearance&&hits(column+1,row,localX-W,localY))return false;
+ if(localX<clearance&&hits(column-1,row,localX+STREET_WIDTH,localY))return false;
+ if(localX>STREET_WIDTH-clearance&&hits(column+1,row,localX-STREET_WIDTH,localY))return false;
  if(localY<clearance&&hits(column,row-1,localX,localY+TILE))return false;
  return !(localY>TILE-clearance&&hits(column,row+1,localX,localY-TILE));
 }
@@ -541,8 +549,8 @@ function pursue(a,target,speed,dt){
  if(!a.waypoint&&elapsed>=(a.routeAt??0)){
   let score=Infinity;
   a.routeAt=elapsed+.24;
-  for(const offset of [-1,0,1])for(const side of [-1,0,1])for(const [localX,localY,w,h] of layouts[layoutIndex(Math.floor(a.x/W)+side,Math.floor(a.y/TILE)+offset)]){
-   const x=(Math.floor(a.x/W)+side)*W+localX;
+  for(const offset of [-1,0,1])for(const side of [-1,0,1])for(const [localX,localY,w,h] of layouts[layoutIndex(Math.floor(a.x/STREET_WIDTH)+side,Math.floor(a.y/TILE)+offset)]){
+   const x=(Math.floor(a.x/STREET_WIDTH)+side)*STREET_WIDTH+localX;
    const y=(Math.floor(a.y/TILE)+offset)*TILE+localY;
    for(const corner of [{x:x-9,y:y-9},{x:x+w+9,y:y-9},{x:x-9,y:y+h+9},{x:x+w+9,y:y+h+9}]){
     const gap=dist(a,corner);
@@ -557,13 +565,13 @@ function pursue(a,target,speed,dt){
 const NAV_STEP=8;
 function canFollowLine(from,to,clearance=7,architectureOnly=false){
  const dx=to.x-from.x,dy=to.y-from.y;
- const left=Math.floor((Math.min(from.x,to.x)-clearance)/W),right=Math.floor((Math.max(from.x,to.x)+clearance)/W);
+ const left=Math.floor((Math.min(from.x,to.x)-clearance)/STREET_WIDTH),right=Math.floor((Math.max(from.x,to.x)+clearance)/STREET_WIDTH);
  const top=Math.floor((Math.min(from.y,to.y)-clearance)/TILE),bottom=Math.floor((Math.max(from.y,to.y)+clearance)/TILE);
  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
   for(const [x,y,w,h,type] of layouts[layoutIndex(col,row)]){
    if(architectureOnly&&type!=="shop")continue;
    const edge=clearance-.001;
-   const minX=col*W+x-edge,maxX=col*W+x+w+edge;
+   const minX=col*STREET_WIDTH+x-edge,maxX=col*STREET_WIDTH+x+w+edge;
    const minY=row*TILE+y-edge,maxY=row*TILE+y+h+edge;
    if(!dx&&(from.x<=minX||from.x>=maxX)||!dy&&(from.y<=minY||from.y>=maxY))continue;
    const a=dx?(minX-from.x)/dx:-Infinity,b=dx?(maxX-from.x)/dx:Infinity;
@@ -654,11 +662,11 @@ const windBusy=()=>windRide?.phase==='pickup'||windRide?.phase==='riding';
 function canRide(){return mode==='play'&&!windBusy()&&windCharge>=WIND_CHARGE}
 function nearestStreetCab(time){
  let best=null,gap=Infinity;
- const x0=Math.floor(h.x/W)*W,y0=Math.floor(h.y/TILE)*TILE;
+ const x0=Math.floor(h.x/STREET_WIDTH)*STREET_WIDTH,y0=Math.floor(h.y/TILE)*TILE;
  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-  const ox=x0+dx*W,oy=y0+dy*TILE, cab=cabState(cabClock(oy,time,ox));
+  const ox=x0+dx*STREET_WIDTH,oy=y0+dy*TILE, cab=cabState(cabClock(oy,time,ox));
   if(!cab||cab.aboard)continue;
-  const x=ox+cab.x,y=oy+cab.y;
+  const x=ox+SIDE_SPACE+cab.x,y=oy+cab.y;
   if(!pass(x,y,HANGIL_CLEARANCE))continue;
   const distance=dist(h,{x,y});
   if(distance<gap){gap=distance;best={x,y,ox,oy,side:cab.side,face:cab.side?-1:1}}
@@ -668,7 +676,6 @@ function nearestStreetCab(time){
 function startWindRide(){
  if(!canRide())return;
  const cab=nearestStreetCab(performance.now()/1000);
- if(!cab)return;
  windCharge=0;
  windRide={phase:'pickup',time:0,cab,route:[],routeAt:0};
  note(660,.12);
@@ -679,6 +686,15 @@ windButton.addEventListener('pointerdown',e=>{
  e.preventDefault();
  startWindRide();
 });
+document.addEventListener('touchstart',e=>{
+ if(!canRide())return;
+ const rect=windButton.getBoundingClientRect();
+ for(const touch of e.changedTouches){
+  if(touch.clientX<rect.left||touch.clientX>rect.right||touch.clientY<rect.top||touch.clientY>rect.bottom)continue;
+  if(e.cancelable)e.preventDefault();
+  startWindRide();break;
+ }
+},{capture:true,passive:false});
 windButton.onclick=startWindRide;
 function chooseOpenBikeTarget(from,heading,threat){
  const primary=threat?Math.atan2(from.y-threat.y,from.x-threat.x):heading;
@@ -755,7 +771,13 @@ function rideWind(dt){
  if(!windRide)return false;
  const ride=windRide,cab=ride.cab;
  ride.time+=dt;
- if(ride.phase==='pickup')return approachHangil(ride,dt);
+ if(ride.phase==='pickup'){
+  if(!ride.cab){
+   ride.cab=nearestStreetCab(performance.now()/1000);
+   if(!ride.cab){if(ride.time>=5){windCharge=WIND_CHARGE;windRide=null}return false}
+  }
+  return approachHangil(ride,dt);
+ }
  if(ride.phase==='leaving'){
   if(ride.time>=2.4){windRide=null;return false}
   if(!ride.target||dist(cab,ride.target)<2)ride.target=chooseOpenBikeTarget(cab,cab.heading??Math.PI/2,null);
@@ -1024,9 +1046,9 @@ function patrolPerson(route,t,tile){
  }
 }
 const cabRoute=[
- [0,337,177],[3.7,195,177],[4.2,184,183],[5.9,184,223],
+ [0,337+SIDE_SPACE,177],[3.7,195,177],[4.2,184,183],[5.9,184,223],
  [7.6,184,223],[9.5,184,269],[11.1,184,269],[12.6,184,299],
- [13.1,177,305],[17.8,-17,305]
+ [13.1,177,305],[17.8,-17-SIDE_SPACE,305]
 ];
 const CAB_PERIOD=21;
 function cabState(time){
@@ -1039,9 +1061,9 @@ function cabState(time){
  const side=Math.abs(xx-x)>Math.abs(yy-y);
  return {t,x:x+(xx-x)*progress,y:y+(yy-y)*progress,moving,side,aboard:t>=7.15&&t<10.05};
 }
-const cabClock=(tile,time,originX=0)=>time+(Math.abs(tile/TILE)%5)*3.35+(Math.abs(originX/W)%5)*4.1;
+const cabClock=(tile,time,originX=0)=>time+(Math.abs(tile/TILE)%5)*3.35+(Math.abs(originX/STREET_WIDTH)%5)*4.1;
 function pedicab(tile,time,originX=0){
- if(windRide?.cab.ox===originX&&windRide.cab.oy===tile)return;
+ if(windRide?.cab?.ox===originX&&windRide.cab.oy===tile)return;
  const ride=cabState(cabClock(tile,time,originX));
  if(!ride)return;
  const {x,y,t,moving,side,aboard}=ride, foot=tile+y;
@@ -1085,10 +1107,10 @@ function drawBicycle(x,foot,time,moving,side,rider,face){
 const cabLines=["바람입니다.","타세요!"];
 let cabNotices=new Map(), cabLineIndex=0;
 function cabCallout(ox,oy,time,visible){
- if(windRide?.cab.ox===ox&&windRide.cab.oy===oy)return;
+ if(windRide?.cab?.ox===ox&&windRide.cab.oy===oy)return;
  const cab=cabState(cabClock(oy,time,ox));
  if(!cab)return;
- const actor={x:ox+cab.x,y:oy+cab.y-5};
+ const actor={x:ox+SIDE_SPACE+cab.x,y:oy+cab.y-5};
  const sx=(actor.x-camera.x)*camera.zoom,sy=(actor.y-camera.y)*camera.zoom*DEPTH;
  if(dist(h,actor)>105||sx<13||sx>W-13||sy<55||sy>H-12)return;
  const key=ox+','+oy;
@@ -1102,14 +1124,14 @@ function cabCallout(ox,oy,time,visible){
 function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
  pedicab(tile,t,originX);
- const clock=(t+Math.abs(tile/TILE)*2.7+Math.abs(originX/W)*1.6)%10;
+ const clock=(t+Math.abs(tile/TILE)*2.7+Math.abs(originX/STREET_WIDTH)*1.6)%10;
  if(clock<5){
   const crossing=clock>=1;
   const x=crossing?259+(clock-1)*18:259;
   const y=tile+(crossing?306:293+clock*13);
   streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
- const near=Math.hypot(h.x-originX-58,h.y-(tile+237))<87;
+ const near=Math.hypot(h.x-originX-SIDE_SPACE-58,h.y-(tile+237))<87;
  if(near&&t%2.2<.72){
   const visible=Math.min(1,(t%2.2)*10);
   const y=tile+236;
@@ -1146,9 +1168,9 @@ function draw(t){
  const top=camera.y,bottom=top+H/(camera.zoom*DEPTH);
  const left=camera.x,right=left+W/camera.zoom;
  for(let y=Math.floor(top/TILE)*TILE;y<bottom;y+=TILE){
-  for(let x=Math.floor(left/W)*W;x<right;x+=W){
-   c.drawImage(parks[layoutIndex(x/W,y/TILE)],0,0,W,TILE,x,y,W,TILE);
-   c.save();c.translate(x,0);
+  for(let x=Math.floor(left/STREET_WIDTH)*STREET_WIDTH;x<right;x+=STREET_WIDTH){
+   c.drawImage(parks[layoutIndex(x/STREET_WIDTH,y/TILE)],0,0,STREET_WIDTH,TILE,x,y,STREET_WIDTH,TILE);
+   c.save();c.translate(x+SIDE_SPACE,0);
    streetLife(y,t,x);
    c.restore();
   }
@@ -1174,7 +1196,7 @@ function draw(t){
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
   sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
  }
- if(windRide&&windRide.phase!=='riding'){
+ if(windRide?.cab&&windRide.phase!=='riding'){
   const cab=windRide.cab;
   drawBicycle(cab.x,cab.y,t,true,cab.side,null,cab.face);
  }
@@ -1194,7 +1216,7 @@ function draw(t){
  if(mode==='play'){
   const visible=new Map();
   for(let y=Math.floor(top/TILE)*TILE;y<bottom;y+=TILE)
-   for(let x=Math.floor(left/W)*W;x<right;x+=W)cabCallout(x,y,t,visible);
+   for(let x=Math.floor(left/STREET_WIDTH)*STREET_WIDTH;x<right;x+=STREET_WIDTH)cabCallout(x,y,t,visible);
   cabNotices=visible;arrowShown=drawPursuerArrow();
  }
  if(mode==='intro'){
@@ -1258,6 +1280,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
