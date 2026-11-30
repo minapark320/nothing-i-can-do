@@ -30,7 +30,7 @@ const SIDE_SPACE=48, STREET_WIDTH=W+SIDE_SPACE*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
-const WIND_CHARGE=15, WIND_DURATION=3, HEAD_START=.5;
+const WIND_CHARGE=15, WIND_DURATION=3, BOARDING_CUE=.44, HEAD_START=.5;
 const lines=[
  ['d','뭐야, 텅 비었잖아.'],['j','저기요, 그거 제 건데요.'],
  ['d','조선 분이셨습니까?'],['h','죄송합니다. 너무 한가하고…'],
@@ -68,11 +68,17 @@ const streetProps=[
  [116,93,38,15,'cart'],[108,224,24,14,'news'],
  [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[184,120,13,13,'pot']
 ];
+const sideCorners=[
+ [-SIDE_SPACE,201,SIDE_SPACE+12,19,'corner'],
+ [10,348,43,16,'corner'],
+ [272,116,46,18,'corner'],
+ [314,336,STREET_WIDTH-SIDE_SPACE-314,20,'corner']
+];
 const baseStreetLayouts=[
- [...buildings,...streetProps],
+ [...buildings,...streetProps,...sideCorners],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-   :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop)]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop),...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
 ];
 const tailorShop=[123,250,51,45,'shop','洋裝店'];
 const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks,tailorShop])];
@@ -221,11 +227,16 @@ for(const [x,y,w,h] of [
  [12,61,102,15],[209,61,105,15],[9,247,104,15],[209,246,106,12],
  [12,386,102,14],[210,426,103,12]
 ]){
- rect(p,'#404d64',x,y,w,h);
- for(let row=0;row<h;row+=12){
-  const inset=row%24===0?1:6;
-  for(let col=inset;col<w-3;col+=15)
-   rect(p,'#4d5970',x+col,y+row+1,Math.min(12,w-col),Math.min(8,h-row-1));
+ for(let row=0;row<h;row+=5){
+  const height=Math.min(5,h-row);
+  const bend=Math.round(Math.sin((row+y)*.057)*3+Math.sin((row+x)*.107)*2);
+  const inset=(Math.floor((row+y)/5)%4);
+  rect(p,'#404d64',x+bend,y+row,w-inset,height);
+  for(let col=(row%10===0?1:6);col<w-5;col+=15){
+   const shade=(col+row+y)%3?'#4d5970':'#48556b';
+   rect(p,shade,x+bend+col,y+row+1,Math.min(12,w-inset-col),Math.max(1,height-2));
+  }
+  if(row%15===0)rect(p,'#5b6172',x+bend+w-inset-4,y+row,3,2);
  }
 }
 for(const [x,y,w,h] of [[49,147,26,13],[261,176,23,12],[47,232,25,9],[255,248,27,8],[47,302,28,11],[263,337,20,12]]){
@@ -239,6 +250,16 @@ for(const [x,y,w,h] of [[49,147,26,13],[261,176,23,12],[47,232,25,9],[255,248,27
 for(const [x,y,w,h,type,sign] of blocks){
  if(type==='shop'){
   storefront(p,x,y,w,h,sign);
+ }else if(type==='corner'){
+  rect(p,'#24263866',x+2,y+4,w+3,h+4);
+  rect(p,'#494052',x,y,w,h);
+  rect(p,'#6a5860',x,y,w,3);
+  rect(p,'#756472',x+2,y+1,w-4,1);
+  for(let row=6;row<h-2;row+=5){
+   rect(p,'#362f46',x,y+row,w,1);
+   for(let i=4+(row%2)*5;i<w-1;i+=11)rect(p,'#40364e',x+i,y+row+1,1,4);
+  }
+  rect(p,'#84675f',x+w-3,y+2,2,h-2);
  }else if(type==='news'){
   rect(p,'#34324675',x-1,y+6,w+4,h-2);
   rect(p,'#4b534f',x+1,y+6,w-2,h-6);
@@ -588,7 +609,7 @@ function canFollowLine(from,to,clearance=7,architectureOnly=false){
  const top=Math.floor((Math.min(from.y,to.y)-clearance)/TILE),bottom=Math.floor((Math.max(from.y,to.y)+clearance)/TILE);
  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
   for(const [x,y,w,h,type] of layouts[layoutIndex(col,row)]){
-   if(architectureOnly&&type!=="shop")continue;
+   if(architectureOnly&&type!=="shop"&&type!=="corner")continue;
    const edge=clearance-.001;
    const minX=col*STREET_WIDTH+x-edge,maxX=col*STREET_WIDTH+x+w+edge;
    const minY=row*TILE+y-edge,maxY=row*TILE+y+h+edge;
@@ -677,7 +698,7 @@ function advanceDialogue(){
  else note(525,.07,.022);
 }
 canvas.addEventListener('click',advanceDialogue);
-const windBusy=()=>windRide?.phase==='pickup'||windRide?.phase==='riding';
+const windBusy=()=>Boolean(windRide&&windRide.phase!=='leaving');
 function canRide(){return mode==='play'&&!windBusy()&&windCharge>=WIND_CHARGE}
 function nearestStreetCab(time){
  let best=null,gap=Infinity;
@@ -779,7 +800,7 @@ function approachHangil(ride,dt){
  }
  if(dist(cab,h)<=7&&canFollowLine(cab,h,HANGIL_CLEARANCE)){
   h.x=cab.x;h.y=cab.y;
-  ride.phase='riding';ride.time=0;ride.target=planStraightRide(cab);
+  ride.phase='boarding';ride.time=0;ride.target=planStraightRide(cab);
   ride.speed=dist(cab,ride.target)/WIND_DURATION;
   note(910,.11,.045);return true;
  }
@@ -796,6 +817,14 @@ function rideWind(dt){
    if(!ride.cab){if(ride.time>=5){windCharge=WIND_CHARGE;windRide=null}return false}
   }
   return approachHangil(ride,dt);
+ }
+ if(ride.phase==='boarding'){
+  h.running=false;h.dx=h.dy=0;
+  if(ride.time>=BOARDING_CUE){
+   ride.phase='riding';ride.time=0;
+   note(95,.17,.052,0,'sawtooth');note(130,.24,.045,.08,'sawtooth');note(195,.28,.028,.17,'triangle');
+  }
+  return true;
  }
  if(ride.phase==='leaving'){
   if(ride.time>=2.4){windRide=null;return false}
@@ -943,7 +972,7 @@ function update(dt){
   if(grabNearby())return;
   const gap=dist(h,j);
   if(gap<39&&elapsed>=nearBeat){note(110,.13,.036);nearBeat=elapsed+.5}
-  if(!riding&&gap<9)end();
+  if(!riding&&!windBusy()&&gap<9)end();
  }
 }
 function ability(id,progress,state,label){
@@ -956,7 +985,7 @@ function hud(){
  const left=riding?Math.max(0,WIND_DURATION-windRide.time):0;
  const charge=Math.floor(windCharge/WIND_CHARGE*100);
  const state=active?'active':canRide()?'ready':'charging';
- const text=riding?left.toFixed(1)+'초':active?'오는 중':state==='ready'?'사용 가능':charge+'%';
+ const text=riding?left.toFixed(1)+'초':active?(windRide.phase==='boarding'?'탑승':'오는 중'):state==='ready'?'사용 가능':charge+'%';
  $('time').textContent=fmt(elapsed);$('status').textContent=text;
  ability('helper',active?left/WIND_DURATION:windCharge/WIND_CHARGE,state,'자전거 '+text);
  $('helper').querySelector('i').dataset.left=riding?left.toFixed(1):'';
@@ -1172,8 +1201,8 @@ function tailorDance(tile,time,originX){
   rect(c,'#f1ddd6',lens+1,-26,3,2);rect(c,'#382936',lens+2,-25,1,1);
  }
  rect(c,'#382936',-1,-25,2,1);rect(c,'#7f5366',0,-21,3,1);
- rect(c,'#15141e',-9,-30,17,3);rect(c,'#221e2a',-8,-33,14,4);
- rect(c,'#393040',-6,-34,9,1);rect(c,'#181620',-3,-35,2,2);
+ rect(c,'#443052',-9,-30,17,3);rect(c,'#73518a',-8,-33,14,4);
+ rect(c,'#a079b4',-6,-34,9,1);rect(c,'#5a4275',-3,-35,2,2);
  c.restore();
 }
 function streetLife(tile,t,originX=0){
@@ -1208,6 +1237,33 @@ function drawPursuerArrow(){
  if(isSprinting()&&!event)bubbleAt(ax,ay<110?ay+83:ay,sprintSpeech,true);
  return true;
 }
+function drawBoardingCue(){
+ if(!windRide)return;
+ if(windRide.phase==='boarding'){
+  const q=windRide.time/BOARDING_CUE;
+  const phase=q<.28?(q/.28-1):q>.68?(q-.68)/.32:0;
+  const x=W/2+phase*(W+52),y=H*.43;
+  c.save();c.translate(x,y);c.transform(1,-.11,0,1,0,0);
+  rect(c,'#25243a88',-145,-19,298,44);
+  rect(c,'#49355a',-152,-24,304,43);
+  rect(c,'#eaca99',-152,-24,304,2);rect(c,'#eaca99',-152,17,304,2);
+  c.textAlign='center';c.textBaseline='middle';c.font='29px Galmuri11, monospace';
+  c.strokeStyle='#211a31';c.lineWidth=5;c.strokeText('타세요!!!',0,-2);
+  c.fillStyle='#fff0c9';c.fillText('타세요!!!',0,-2);
+  c.restore();
+ }else if(windRide.phase==='riding'&&windRide.time<.65){
+  const q=windRide.time/.65;
+  c.save();c.globalAlpha=1-q;
+  for(let i=0;i<8;i++){
+   const y=70+i*47;
+   rect(c,'#e6cfa6',i%2?W-48+q*25:8-q*25,y,17+i%3*8,1);
+  }
+  c.textAlign='center';c.textBaseline='middle';c.font='21px Galmuri11, monospace';
+  c.strokeStyle='#30233f';c.lineWidth=4;c.strokeText('부아아앙!',W/2,H*.4-14*q);
+  c.fillStyle='#f3cb86';c.fillText('부아아앙!',W/2,H*.4-14*q);
+  c.restore();
+ }
+}
 function draw(t){
  c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
  c.imageSmoothingEnabled=false;
@@ -1236,7 +1292,7 @@ function draw(t){
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
  for(const [a,kind,pose] of actors){
-  if(kind==='h'&&windRide?.phase==='riding'){
+  if(kind==='h'&&(windRide?.phase==='riding'||windRide?.phase==='boarding')){
    const cab=windRide.cab;
    drawBicycle(cab.x,cab.y,t,h.running,cab.side,'h',cab.face);
    continue;
@@ -1244,7 +1300,7 @@ function draw(t){
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
   sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
  }
- if(windRide?.cab&&windRide.phase!=='riding'){
+ if(windRide?.cab&&(windRide.phase==='pickup'||windRide.phase==='leaving')){
   const cab=windRide.cab;
   drawBicycle(cab.x,cab.y,t,true,cab.side,null,cab.face);
  }
@@ -1293,8 +1349,7 @@ function draw(t){
    c.fillStyle='#ffe8b7';c.fillText('START!!!',160,219);c.textAlign='start';
   }
  }else if(mode==='play'){
-  if(windRide?.phase==='riding'&&windRide.time<.7)bubble(h,'타세요!',true);
-  else if(event?.phase==='grab'){
+  if(event?.phase==='grab'){
    const step=(event.time-event.grabStart)/.72;
    if(step%1<.86)bubble(d,['살려줘!!!','잠깐만!!!','아이고!!','형!!!'][Math.floor(step)%4]);
   }else if(isSprinting()&&!arrowShown){
@@ -1302,6 +1357,7 @@ function draw(t){
   }
   else if(windRide?.phase!=="riding"&&elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
  }
+ if(mode==='play')drawBoardingCue();
  if(mode==='intro'&&openingFade<OPENING_FADE){
   const progress=openingFade/OPENING_FADE;
   c.fillStyle='rgba(0,0,0,'+(1-progress*progress*(3-2*progress))+')';
@@ -1328,6 +1384,8 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
 
 
 
