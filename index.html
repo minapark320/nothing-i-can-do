@@ -9,6 +9,7 @@ footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;backgrou
 #helper .disc i{width:64px;height:64px}
 #helper .disc canvas{width:48px;height:48px}
 #helper[data-state="ready"] .disc i{background:#315e51;box-shadow:inset 0 0 0 2px #ffe3a7}
+#cover .card h1{font-size:clamp(22px,6vw,31px)}
 </style>
 <title>나 아무 것도 몰라. 아무 것도 못하겠어!</title>
 <meta property="og:title" content="나 아무 것도 몰라. 아무 것도 못하겠어!">
@@ -20,7 +21,7 @@ footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;backgrou
 <header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>자전거</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
 <footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>자전거</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
 <button id="skip" hidden>건너뛰기</button>
-<div id="cover" class="cover" hidden><div class="card"><h1 id="title">저 빠릅니다</h1><p id="summary"></p><button id="start">다시 도전</button></div></div>
+<div id="cover" class="cover" hidden><div class="card"><h1 id="title">저 빠릅니다.</h1><p id="summary"></p><button id="start">다시 도전</button></div></div>
 </main>
 <script>
 'use strict';
@@ -76,11 +77,14 @@ const sideCorners=[
  [272,116,46,18,'corner'],
  [314,336,STREET_WIDTH-SIDE_SPACE-314,20,'corner']
 ];
+const alleyGates=[
+ [44,159,26,24,'corner'],[284,301,24,16,'corner']
+];
 const baseStreetLayouts=[
- [...buildings,...streetProps,marketCrates,...sideCorners,[153,149,22,15,'cart'],[138,412,15,11,'cargo']],
+ [...buildings,...streetProps,marketCrates,...sideCorners,...alleyGates,[153,149,22,15,'cart'],[138,412,15,11,'cargo']],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-   :block),...streetProps.map(prop=>prop[4]==="news"?[201,236,...prop.slice(2)]:prop),marketCrates,[195,405,18,14,'cargo'],[270,66,14,12,'pot'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,236,...prop.slice(2)]:prop),marketCrates,[195,405,18,14,'cargo'],[270,66,14,12,'pot'],...alleyGates,...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
 ];
 const tailorShop=[123,250,51,45,'shop','洋裝店'];
 const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks.filter(block=>block!==marketCrates),tailorShop])];
@@ -805,7 +809,7 @@ function end(){
  mode='over';main.dataset.phase=mode;clearInput();
  best=Math.max(best,elapsed);
  try{localStorage.setItem('jigap-best',String(best))}catch{}
- $('best').textContent=fmt(best);$('title').textContent='저 빠릅니다';
+ $('best').textContent=fmt(best);$('title').textContent='저 빠릅니다.';
  $('summary').textContent='생존 '+fmt(elapsed)+' · 최고 '+fmt(best);
  $('start').textContent='다시 도전';$('cover').hidden=false;note(145,.4,.075);
 }
@@ -1178,10 +1182,10 @@ function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
  pedicab(tile,t,originX);
  const clock=(t+Math.abs(tile/TILE)*2.7+Math.abs(originX/STREET_WIDTH)*1.6)%10;
- if(clock<5){
-  const crossing=clock>=1;
-  const x=crossing?259+(clock-1)*18:259;
-  const y=tile+(crossing?306:293+clock*13);
+ if(clock<6.1){
+  const crossing=clock>=1.7;
+  const x=crossing?259+(clock-1.7)*18:259;
+  const y=tile+(crossing?327:293+clock*20);
   streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
  tailorDance(tile,t,originX);
@@ -1352,6 +1356,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
