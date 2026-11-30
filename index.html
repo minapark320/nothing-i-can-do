@@ -513,7 +513,7 @@ function music(){
  nextBeat=audio.currentTime+.145;
 }
 function launch(){
- resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
+ resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;streetNotices.clear();cabLineIndex=tailorLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
  sprintUntil=sprintAgain=nearFor=kneelUntil=0;jagyeongLineIndex=0;sprintSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
  $('cover').hidden=true;$('skip').hidden=true;
  Object.assign(d,{x:129+SIDE_SPACE,y:330,face:1});Object.assign(j,{x:190+SIDE_SPACE,y:288,face:-1});note(310)
@@ -708,17 +708,14 @@ const windBusy=()=>Boolean(windRide);
 function canRide(){return mode==='play'&&!windBusy()&&windCharge>=WIND_CHARGE}
 function startWindRide(){
  if(!canRide())return;
- const heading=h.running&&Math.hypot(h.dx??0,h.dy??0)>.05?Math.atan2(h.dy,h.dx):h.face>0?0:Math.PI;
- const forward={x:Math.cos(heading),y:Math.sin(heading)};
- let cab={x:h.x,y:h.y,face:h.face,side:Math.abs(forward.x)>.7};
- for(const angle of [heading,heading+Math.PI/2,heading-Math.PI/2]){
-  const x=h.x+Math.cos(angle)*9,y=h.y+Math.sin(angle)*9;
-  if(!pass(x,y,HANGIL_CLEARANCE)||!canFollowLine(h,{x,y},HANGIL_CLEARANCE))continue;
-  const side=Math.abs(Math.cos(angle))>.7;
-  cab={x,y,side,face:side?Math.sign(Math.cos(angle)):h.face};
-  break;
- }
- const target=planStraightRide(cab,forward);
+ const dx=h.running?h.dx??0:0,dy=h.running?h.dy??0:0;
+ const forward=dy>Math.abs(dx)?{x:0,y:1}:{x:Math.sign(dx)||h.face,y:0};
+ const target=planStraightRide(h,forward);
+ const rideX=Math.sign(target.x-h.x),rideY=Math.sign(target.y-h.y);
+ const step=Math.min(9,dist(h,target));
+ const board={x:h.x+rideX*step,y:h.y+rideY*step};
+ const cab={x:h.x,y:h.y,face:rideX||h.face,side:rideX!==0};
+ if(canFollowLine(h,board,HANGIL_CLEARANCE))Object.assign(cab,board);
  windCharge=0;
  windRide={phase:'boarding',time:0,cab,target,speed:dist(cab,target)/WIND_DURATION};
  note(660,.12);
@@ -750,11 +747,8 @@ function moveBike(cab,target,speed,dt,straight=false){
  if(cab.side)cab.face=Math.sign(dx);
 }
 function planStraightRide(cab,forward){
- const heading=Math.atan2(forward.y,forward.x);
  let target={x:cab.x,y:cab.y},best=-Infinity;
- for(const offset of [0,-.45,.45,-.9,.9,-Math.PI/2,Math.PI/2]){
-  const angle=heading+offset;
-  const ux=Math.cos(angle),uy=Math.sin(angle);
+ for(const [ux,uy] of [[-1,0],[1,0],[0,1]]){
   let open=0,closed=660;
   while(closed-open>3){
    const distance=(open+closed)/2;
@@ -765,7 +759,7 @@ function planStraightRide(cab,forward){
   for(let distance=open;distance>0;distance-=3){
    const point={x:cab.x+ux*distance,y:cab.y+uy*distance};
    if(!pass(point.x,point.y,HANGIL_CLEARANCE))continue;
-   const forwardBias=Math.cos(offset)*32;
+   const forwardBias=(ux*forward.x+uy*forward.y)*32;
    const score=distance*.9+(dist(j,point)-dist(j,cab))*.45+forwardBias;
    if(score>best){best=score;target=point}
    break;
@@ -1130,15 +1124,18 @@ function drawBicycle(x,foot,time,moving,side,rider,face){
  rect(c,'#87707c',x-4,foot-2+pedal,3,1);rect(c,'#87707c',x+2,foot-1-pedal,3,1);
 }
 const cabLines=["바람입니다.","타세요!"];
-let cabNotices=new Map(), cabLineIndex=0;
+const tailorLines=["나는 최고의 재단사","견적 나왔어!"];
+let streetNotices=new Map(), cabLineIndex=0,tailorLineIndex=0;
 function cabCallout(ox,oy,time,visible){
  const cab=cabState(cabClock(oy,time,ox));
  if(!cab)return;
  const actor={x:ox+SIDE_SPACE+cab.x,y:oy+cab.y-5};
+ streetCallout(actor,'cab:'+ox+','+oy,time,visible,()=>cabLines[cabLineIndex++%cabLines.length]);
+}
+function streetCallout(actor,key,time,visible,nextLine){
  const sx=(actor.x-camera.x)*camera.zoom,sy=(actor.y-camera.y)*camera.zoom*DEPTH;
  if(dist(h,actor)>105||sx<13||sx>W-13||sy<55||sy>H-12)return;
- const key=ox+','+oy;
- const notice=cabNotices.get(key)??{until:time+1.2,text:cabLines[cabLineIndex++%cabLines.length]};
+ const notice=streetNotices.get(key)??{until:time+1.2,text:nextLine()};
  const {until,text}=notice;
  visible.set(key,notice);
  if(time>=until)return;
@@ -1187,6 +1184,7 @@ function tailorDance(tile,time,originX){
  rect(c,'#443052',-9,-30,17,3);rect(c,'#73518a',-8,-33,14,4);
  rect(c,'#a079b4',-6,-34,9,1);rect(c,'#5a4275',-3,-35,2,2);
  c.restore();
+ return {x:originX+SIDE_SPACE+x,y:y-5,key:'tailor:'+originX+','+tile};
 }
 function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
@@ -1198,7 +1196,7 @@ function streetLife(tile,t,originX=0){
   const y=tile+(crossing?327:293+clock*20);
   streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
- tailorDance(tile,t,originX);
+ return tailorDance(tile,t,originX);
 }
 function drawPursuerArrow(){
  if(mode!=='play')return;
@@ -1254,11 +1252,15 @@ function draw(t){
  if(mode!=='menu'){c.scale(camera.zoom,(camera.zoom*DEPTH));c.translate(-camera.x,-camera.y)}
  const top=camera.y,bottom=top+H/(camera.zoom*DEPTH);
  const left=camera.x,right=left+W/camera.zoom;
+ const tailors=[];
  for(let y=Math.floor(top/TILE)*TILE;y<bottom;y+=TILE){
   for(let x=Math.floor(left/STREET_WIDTH)*STREET_WIDTH;x<right;x+=STREET_WIDTH){
    c.drawImage(parks[layoutIndex(x/STREET_WIDTH,y/TILE)],0,0,STREET_WIDTH,TILE,x,y,STREET_WIDTH,TILE);
    c.save();c.translate(x+SIDE_SPACE,0);
-   if(mode==='play'||mode==='over')streetLife(y,t,x);
+   if(mode==='play'||mode==='over'){
+    const tailor=streetLife(y,t,x);
+    if(tailor)tailors.push(tailor);
+   }
    c.restore();
   }
  }
@@ -1301,7 +1303,8 @@ function draw(t){
   const visible=new Map();
   for(let y=Math.floor(top/TILE)*TILE;y<bottom;y+=TILE)
    for(let x=Math.floor(left/STREET_WIDTH)*STREET_WIDTH;x<right;x+=STREET_WIDTH)cabCallout(x,y,t,visible);
-  cabNotices=visible;arrowShown=drawPursuerArrow();
+  for(const tailor of tailors)streetCallout(tailor,tailor.key,t,visible,()=>tailorLines[tailorLineIndex++%tailorLines.length]);
+  streetNotices=visible;arrowShown=drawPursuerArrow();
  }
  if(mode==='intro'){
   const line=lines[dialogue];
