@@ -436,8 +436,8 @@ let best=0;
 try{best=Number(localStorage.getItem('jigap-best'))||0}catch{}
 const fmt=x=>x.toFixed(1)+'초';
 $('best').textContent=fmt(best);
-let sprintUntil=0, sprintAgain=0, jagyeongLineIndex=0, sprintSpeech="";
-const DANGER_GAP=35, SPRINT_GAP=128, SPRINT_DURATION=1;
+let sprintUntil=0, sprintAgain=0, nearFor=0, kneelUntil=0, jagyeongLineIndex=0, sprintSpeech="";
+const DANGER_GAP=35, DANGER_TIMEOUT=2, KNEEL_DURATION=.1, SPRINT_GAP=128, SPRINT_DURATION=1;
 let mode='menu', elapsed=0, intro=0, windCharge=0, event=null, windRide=null, contactAfter=0;
 let h,j,d;
 let dialogue=0, openingFade=0;
@@ -510,7 +510,7 @@ function music(){
 }
 function launch(){
  resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
- sprintUntil=sprintAgain=0;jagyeongLineIndex=0;sprintSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
+ sprintUntil=sprintAgain=nearFor=kneelUntil=0;jagyeongLineIndex=0;sprintSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
  $('cover').hidden=true;$('skip').hidden=true;
  Object.assign(d,{x:129+SIDE_SPACE,y:330,face:1});Object.assign(j,{x:190+SIDE_SPACE,y:288,face:-1});note(310)
  hud();
@@ -825,13 +825,15 @@ function end(){
 let nearBeat=0;
 const overlapsDeokhyung=()=>Math.abs(j.x-d.x)<7&&Math.abs(j.y-d.y)<6;
 const isSprinting=()=>elapsed<sprintUntil;
+const isKneeling=()=>elapsed<kneelUntil;
+const inDanger=()=>elapsed>=HEAD_START&&!windBusy()&&!event&&!isKneeling()&&dist(h,j)<DANGER_GAP;
 function startGrab(){
  event.phase='grab';event.grabStart=event.time;
  j.face=d.x<j.x?-1:1;
  note(190,.13,.05);
 }
 function grabNearby(){
- if(event||elapsed<contactAfter||!overlapsDeokhyung())return false;
+ if(event||isKneeling()||elapsed<contactAfter||!overlapsDeokhyung())return false;
  event={time:0};
  startGrab();
  return true;
@@ -914,8 +916,13 @@ function update(dt){
  const riding=rideWind(dt);
  if(!riding)moveHangil(x/mag*stride,y/mag*stride,dt);
  if(elapsed<HEAD_START){evadeJagyeong(dt);return}
+ nearFor=inDanger()?nearFor+dt:0;
+ if(nearFor>=DANGER_TIMEOUT){
+  nearFor=0;kneelUntil=elapsed+KNEEL_DURATION;
+  sprintUntil=0;note(116,.11,.055);
+ }
  const speed=chaseSpeed(elapsed);
- if(!event&&elapsed>=sprintAgain&&dist(h,j)>=SPRINT_GAP){
+ if(!event&&!isKneeling()&&elapsed>=sprintAgain&&dist(h,j)>=SPRINT_GAP){
   sprintUntil=elapsed+SPRINT_DURATION;sprintAgain=sprintUntil+2;
   sprintSpeech=jagyeongLines[jagyeongLineIndex];
   jagyeongLineIndex=(jagyeongLineIndex+1)%jagyeongLines.length;
@@ -924,9 +931,9 @@ function update(dt){
  const followSpeed=isSprinting()?sprintSpeed(speed):speed;
  if(!updateDistraction(dt)){
   const lead=Math.min(13,elapsed*.85), prediction={x:h.x+x/mag*lead,y:h.y+y/mag*lead};
-  chaseHangil(pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,followSpeed,dt);
+  if(!isKneeling())chaseHangil(pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,followSpeed,dt);
   evadeJagyeong(dt);
-  if(grabNearby())return;
+  if(isKneeling()||grabNearby())return;
   const gap=dist(h,j);
   if(gap<39&&elapsed>=nearBeat){note(110,.13,.036);nearBeat=elapsed+.5}
   if(!riding&&!windBusy()&&gap<9)end();
@@ -1130,16 +1137,22 @@ function cabCallout(ox,oy,time,visible){
  bubble(actor,text);c.restore();
 }
 function tailorDance(tile,time,originX){
- if(mode!=='play'||elapsed<10||!hasTailor(originX/STREET_WIDTH,tile/TILE))return;
- const clock=elapsed%10;
- if(clock>=4.7)return;
- const dancing=clock>=.75&&clock<3.85;
- const emerge=dancing?1:clock<.75?clock/.75:(4.7-clock)/.85;
- const phase=time*5.3+tile/TILE;
+ if(mode!=='play'||!hasTailor(originX/STREET_WIDTH,tile/TILE))return;
+ const clock=elapsed<10?9:elapsed%10;
+ const dancing=clock>=1.25&&clock<3.5;
+ let emerge=0;
+ if(clock>=.55&&clock<1.25)emerge=(clock-.55)/.7;
+ else if(dancing)emerge=1;
+ else if(clock>=3.5&&clock<4.4)emerge=(4.4-clock)/.9;
+ else if(clock>=4.8&&clock<5.65)emerge=(clock-4.8)/.85*.78;
+ else if(clock>=5.65&&clock<6.8)emerge=(6.8-clock)/1.15*.78;
+ const phase=time*(dancing?5.3:9)+tile/TILE;
  const sway=dancing?Math.sin(phase):0;
  const leg=Math.floor(phase/Math.PI)%2===0?1:-1;
- const x=149+sway*5,y=tile+291+emerge*19-Math.abs(sway)*2;
+ const peek=emerge<.14;
+ const x=149+sway*5,y=tile+(peek?293+Math.round(Math.sin(time*2.4)):291+emerge*19-Math.abs(sway)*2);
  c.save();c.translate(Math.round(x),Math.round(y));c.scale(.52,.52);
+ if(!peek){
  rect(c,'#25233388',-9,0,18,3);
  rect(c,'#373140',-5-leg*2,-9,4,9);rect(c,'#373140',3+leg*2,-9,4,9);
  rect(c,'#171522',-5-leg*2,-1,5,2);rect(c,'#171522',3+leg*2,-1,5,2);
@@ -1154,6 +1167,7 @@ function tailorDance(tile,time,originX){
  rect(c,'#292331',-13,-15-leg*3,7,4);rect(c,'#292331',6,-15+leg*3,7,4);
  rect(c,'#c29659',-13,-15-leg*3,2,4);rect(c,'#c29659',11,-15+leg*3,2,4);
  rect(c,'#e5b5a8',-15,-15-leg*3,3,3);rect(c,'#e5b5a8',12,-15+leg*3,3,3);
+ }
  rect(c,'#2b2538',-6,-29,13,11);rect(c,'#dfb3a8',-5,-27,11,8);
  for(const lens of [-6,1]){
   rect(c,'#382936',lens+1,-27,3,1);rect(c,'#382936',lens+1,-23,3,1);
@@ -1247,7 +1261,7 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(d.evading?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?'run':'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(d.evading?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isKneeling()?'sit':'run'):'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
@@ -1274,7 +1288,7 @@ function draw(t){
   light.addColorStop(1,'#111d3bbd');
   c.fillStyle=light;c.fillRect(0,0,W,H);
  }
- if(mode==='play'&&windRide?.phase!=="riding"&&elapsed>=HEAD_START&&!event&&dist(h,j)<42){
+ if(mode==='play'&&windRide?.phase!=="riding"&&elapsed>=HEAD_START&&!event&&!isKneeling()&&dist(h,j)<42){
   c.strokeStyle='rgba(191,61,45,'+((42-dist(h,j))/45)+')';c.lineWidth=14;c.strokeRect(4,4,W-8,H-8);
  }
  let arrowShown=false;
@@ -1316,7 +1330,7 @@ function draw(t){
   }else if(isSprinting()&&!arrowShown){
    bubble(j,sprintSpeech,true);
   }
-  else if(windRide?.phase!=="riding"&&elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
+  else if(inDanger()){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
  }
  if(mode==='play')drawBoardingCue();
  if(mode==='intro'&&openingFade<OPENING_FADE){
@@ -1345,6 +1359,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
