@@ -269,7 +269,7 @@ const costumes={
  d:{hat:'#737582',shine:'#9b9ca5',shirt:'#65636a',vest:'#414651',edge:'#656c77',scarf:'#373842',cuff:'#66636a'},
  j:{hat:'#322b35',shine:'#504657',shirt:'#e6ded1',vest:'#665045',edge:'#a38b72',scarf:'#665045',cuff:'#f3e9d9'}
 };
-function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1){
+function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
  const driver=kind==='driver';
  const kit=costumes[driver?'h':kind], moving=pose==='run'||pose==='walk'||pose==='pedal', caught=pose==='grab';
  const tick=Math.floor(t*(caught?18:pose==='run'?13:7));
@@ -306,6 +306,8 @@ function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1){
    px(kit.scarf,-8,-21,16,5);px(kit.shine,-6,-19,9,1);
   }
  }
+ ctx.save();
+ if(lookFace){ctx.translate(lookFace===face?1:-1,-1);ctx.scale(lookFace===face?1:-1,1)}
  px(ink,-9,-35,18,13);px(ink,-7,-36,14,16);
  px(blush,-9,-30,18,6);px(skin,-7,-33,14,12);px(skin,-5,-22,10,2);
  px('#f2dcd1',-5,-32,11,2);px(blush,5,-25,2,2);
@@ -332,6 +334,7 @@ function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1){
   px(kit.shine,-5+rock,-38,9,1);px('#2b2a36',-7+rock,-35,14,2);
   px(ink,-7,-30,3,2);
  }
+ ctx.restore();
  ctx.restore();
 }
 function headshot(ctx,kind,x,y,size){
@@ -529,36 +532,47 @@ function grabNearby(){
  startGrab();
  return true;
 }
-const DEOKHYUNG_RANGE=108;
+const DEOKHYUNG_RANGE=108, DEOKHYUNG_DANGER=62;
 function evadeJagyeong(dt){
  const separation=dist(h,d), threat=dist(j,d);
- if(!d.escape||elapsed>=d.replan||dist(d,d.escape)<7||dist(h,d.escape)>DEOKHYUNG_RANGE+8){
-  d.escape=null;d.replan=elapsed+.37;
-  let best=-Infinity;
-  const away=Math.atan2(d.y-j.y,d.x-j.x);
-  const orbitAngle=Math.atan2(d.y-h.y,d.x-h.x);
-  const tangentX=-Math.sin(orbitAngle),tangentY=Math.cos(orbitAngle);
-  const flankX=h.x-h.dy*67-h.dx*12,flankY=h.y+h.dx*67-h.dy*12;
-  for(let i=0;i<10;i++){
-   const angle=away+i*Math.PI/5;
-   const target={x:d.x+Math.cos(angle)*37,y:d.y+Math.sin(angle)*37};
-   const gap=dist(h,target);
-   if(gap>DEOKHYUNG_RANGE||!pass(target.x,target.y))continue;
-   const clear=pass((d.x+target.x)/2,(d.y+target.y)/2);
-   const arc=tangentX*Math.cos(angle)+tangentY*Math.sin(angle);
-   const company=h.running?-Math.min(78,Math.hypot(target.x-flankX,target.y-flankY))*.13:0;
-   const score=Math.min(114,dist(j,target))*(threat<66?1.15:.46)
-    -Math.abs(gap-77)*.9+arc*(threat<66?3:19)+company-(clear?0:40);
-   if(score>best){best=score;d.escape=target}
+ const beforeX=d.x,beforeY=d.y;
+ if(threat<DEOKHYUNG_DANGER){
+  if(!d.escape||elapsed>=d.replan||dist(d,d.escape)<7||dist(h,d.escape)>DEOKHYUNG_RANGE+8){
+   d.escape=null;d.replan=elapsed+.26;
+   let best=-Infinity;
+   const away=Math.atan2(d.y-j.y,d.x-j.x);
+   for(let i=0;i<10;i++){
+    const angle=away+i*Math.PI/5;
+    const target={x:d.x+Math.cos(angle)*35,y:d.y+Math.sin(angle)*35};
+    const gap=dist(h,target);
+    if(gap>DEOKHYUNG_RANGE||!pass(target.x,target.y))continue;
+    const clear=pass((d.x+target.x)/2,(d.y+target.y)/2);
+    const score=dist(j,target)*1.22-Math.abs(gap-58)*.5-(clear?0:40);
+    if(score>best){best=score;d.escape=target}
+   }
+   d.waypoint=null;
   }
-  if(!d.escape){
-   const target={x:h.x+(d.x-h.x)*.59,y:h.y+(d.y-h.y)*.59};
-   d.escape=pass(target.x,target.y)?target:h;
+  if(d.escape)pursue(d,d.escape,134,dt);
+  else if(separation>DEOKHYUNG_RANGE)pursue(d,h,164,dt);
+ }else{
+  if(d.escape){d.escape=null;d.waypoint=null}
+  if(h.running){d.travelX=h.dx;d.travelY=h.dy}
+  if(h.running||separation>DEOKHYUNG_RANGE||separation<31){
+   const heading=Math.atan2(d.travelY??0,d.travelX??1);
+   for(const offset of [2.08,-2.08,2.75,-2.75]){
+    const target={x:h.x+Math.cos(heading+offset)*53,y:h.y+Math.sin(heading+offset)*53};
+    if(!pass(target.x,target.y))continue;
+    if(dist(d,target)>7)pursue(d,target,separation>77?173:separation>47?155:131,dt);
+    break;
+   }
   }
-  d.waypoint=null;
  }
- const speed=separation>DEOKHYUNG_RANGE?174:threat<66?134:h.running?117:76;
- pursue(d,d.escape,speed,dt);
+ d.moving=Math.hypot(d.x-beforeX,d.y-beforeY)>dt*12;
+}
+function deokhyungGlance(){
+ if(mode!=='play'||event||!h.running||!d.moving||dist(j,d)<DEOKHYUNG_DANGER)return 0;
+ if(elapsed%6.8<6.22)return 0;
+ return h.x<d.x?-1:1;
 }
 function updateDistraction(dt){
  if(!event)return false;
@@ -866,13 +880,13 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'||dist(j,d)<66||dist(h,d)>DEOKHYUNG_RANGE?'run':'walk'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isStumbling()?'sit':'run'):'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(dist(j,d)<DEOKHYUNG_DANGER||h.running?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isStumbling()?'sit':'run'):'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
  for(const [a,kind,pose] of actors){
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
-  sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE);
+  sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
  }
  c.restore();
  if(mode!=='menu'){
@@ -954,6 +968,8 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
 
 
 
