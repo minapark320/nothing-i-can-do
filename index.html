@@ -75,15 +75,15 @@ const sideCorners=[
  [314,336,STREET_WIDTH-SIDE_SPACE-314,20,'corner']
 ];
 const baseStreetLayouts=[
- [...buildings,...streetProps,...sideCorners],
+ [...buildings,...streetProps,...sideCorners,[153,148,22,15,'cart']],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-   :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop),...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop),[195,394,18,14,'cargo'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
 ];
 const tailorShop=[123,250,51,45,'shop','洋裝店'];
 const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks,tailorShop])];
 const layouts=streetLayouts.map(blocks=>blocks.map(([x,...rest])=>[x+SIDE_SPACE,...rest]));
-const hasTailor=(column,row)=>((2*column+row)%5+5)%5===4;
+const hasTailor=(column,row)=>((column+2*row)%3+3)%3===1;
 const layoutIndex=(column,row)=>((column+row)%2+2)%2+(hasTailor(column,row)?2:0);
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function paving(ctx,y0,y1){
@@ -510,7 +510,7 @@ function launch(){
  resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
  sprintUntil=sprintAgain=0;jagyeongLineIndex=0;sprintSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
  $('cover').hidden=true;$('skip').hidden=true;
- Object.assign(d,{x:171+SIDE_SPACE,y:305,face:-1});Object.assign(j,{x:190+SIDE_SPACE,y:288,face:-1});note(310)
+ Object.assign(d,{x:129+SIDE_SPACE,y:330,face:1});Object.assign(j,{x:190+SIDE_SPACE,y:288,face:-1});note(310)
  hud();
 }
 $('start').onclick=()=>{unlock();launch()};
@@ -700,24 +700,12 @@ function advanceDialogue(){
 canvas.addEventListener('click',advanceDialogue);
 const windBusy=()=>Boolean(windRide&&windRide.phase!=='leaving');
 function canRide(){return mode==='play'&&!windBusy()&&windCharge>=WIND_CHARGE}
-function nearestStreetCab(time){
- let best=null,gap=Infinity;
- const x0=Math.floor(h.x/STREET_WIDTH)*STREET_WIDTH,y0=Math.floor(h.y/TILE)*TILE;
- for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
-  const ox=x0+dx*STREET_WIDTH,oy=y0+dy*TILE, cab=cabState(cabClock(oy,time,ox));
-  if(!cab||cab.aboard)continue;
-  const x=ox+SIDE_SPACE+cab.x,y=oy+cab.y;
-  if(!pass(x,y,HANGIL_CLEARANCE))continue;
-  const distance=dist(h,{x,y});
-  if(distance<gap){gap=distance;best={x,y,ox,oy,side:cab.side,face:cab.side?-1:1}}
- }
- return best;
-}
 function startWindRide(){
  if(!canRide())return;
- const cab=nearestStreetCab(performance.now()/1000);
+ const cab={x:h.x,y:h.y,face:h.face,side:Math.abs(h.dx)>Math.abs(h.dy)};
+ const target=planStraightRide(cab);
  windCharge=0;
- windRide={phase:'pickup',time:0,cab,route:[],routeAt:0};
+ windRide={phase:'boarding',time:0,cab,target,speed:dist(cab,target)/WIND_DURATION};
  note(660,.12);
 }
 const windButton=$('helper');
@@ -786,38 +774,10 @@ function planStraightRide(cab){
 function sendCabAway(){
  windRide.phase='leaving';windRide.time=0;windRide.target=null;
 }
-function approachHangil(ride,dt){
- const cab=ride.cab;
- if(canFollowLine(cab,h,HANGIL_CLEARANCE)){
-  moveBike(cab,h,246,dt);
- }else{
-  if(elapsed>=ride.routeAt&&(!ride.route.length||!ride.goal||dist(h,ride.goal)>27)){
-   ride.route=findChaseRoute(cab,h,HANGIL_CLEARANCE);
-   ride.goal={x:h.x,y:h.y};ride.routeAt=elapsed+.24;
-  }
-  while(ride.route.length&&dist(cab,ride.route[0])<.2)ride.route.shift();
-  if(ride.route.length)moveBike(cab,ride.route[0],246,dt);
- }
- if(dist(cab,h)<=7&&canFollowLine(cab,h,HANGIL_CLEARANCE)){
-  h.x=cab.x;h.y=cab.y;
-  ride.phase='boarding';ride.time=0;ride.target=planStraightRide(cab);
-  ride.speed=dist(cab,ride.target)/WIND_DURATION;
-  note(910,.11,.045);return true;
- }
- if(ride.time>=5){windCharge=WIND_CHARGE;sendCabAway()}
- return false;
-}
 function rideWind(dt){
  if(!windRide)return false;
  const ride=windRide,cab=ride.cab;
  ride.time+=dt;
- if(ride.phase==='pickup'){
-  if(!ride.cab){
-   ride.cab=nearestStreetCab(performance.now()/1000);
-   if(!ride.cab){if(ride.time>=5){windCharge=WIND_CHARGE;windRide=null}return false}
-  }
-  return approachHangil(ride,dt);
- }
  if(ride.phase==='boarding'){
   h.running=false;h.dx=h.dy=0;
   if(ride.time>=BOARDING_CUE){
@@ -900,17 +860,11 @@ function evadeJagyeong(dt){
   else if(separation>DEOKHYUNG_RANGE)pursue(d,h,164,dt);
  }else{
   if(d.escape){d.escape=null;d.waypoint=null}
-  if(h.running){
-   const ease=1-Math.exp(-dt*3);
-   d.travelX=(d.travelX??h.dx)+(h.dx-(d.travelX??h.dx))*ease;
-   d.travelY=(d.travelY??h.dy)+(h.dy-(d.travelY??h.dy))*ease;
-  }
   if(h.running||separation>DEOKHYUNG_RANGE||separation<31){
    if(!d.escort||elapsed>=d.escortAt||dist(h,d.escort)>105||dist(d,d.escort)<7){
     d.escort=null;d.escortAt=elapsed+.45;d.waypoint=null;
-    const heading=Math.atan2(d.travelY??0,d.travelX??1);
-    for(const offset of [2.08,-2.08,2.75,-2.75]){
-     const target={x:h.x+Math.cos(heading+offset)*55,y:h.y+Math.sin(heading+offset)*55};
+    for(const [ox,oy] of [[-49,12],[-43,-16],[-34,27],[-24,36],[39,17]]){
+     const target={x:h.x+ox,y:h.y+oy};
      if(pass(target.x,target.y)){d.escort=target;break}
     }
    }
@@ -933,6 +887,7 @@ function updateDistraction(dt){
  return false;
 }
 const chaseSpeed=time=>119+Math.min(53,time*1.12);
+const sprintSpeed=speed=>Math.min(174,Math.max(151,speed+28));
 function update(dt){
  if(mode==='intro'){
   if(openingFade<OPENING_FADE){
@@ -964,7 +919,7 @@ function update(dt){
   jagyeongLineIndex=(jagyeongLineIndex+1)%jagyeongLines.length;
   note(250,.14,.05);
  }
- const followSpeed=isSprinting()?Math.max(210,speed+58):speed;
+ const followSpeed=isSprinting()?sprintSpeed(speed):speed;
  if(!updateDistraction(dt)){
   const lead=Math.min(13,elapsed*.85), prediction={x:h.x+x/mag*lead,y:h.y+y/mag*lead};
   chaseHangil(pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,followSpeed,dt);
@@ -985,7 +940,7 @@ function hud(){
  const left=riding?Math.max(0,WIND_DURATION-windRide.time):0;
  const charge=Math.floor(windCharge/WIND_CHARGE*100);
  const state=active?'active':canRide()?'ready':'charging';
- const text=riding?left.toFixed(1)+'초':active?(windRide.phase==='boarding'?'탑승':'오는 중'):state==='ready'?'사용 가능':charge+'%';
+ const text=riding?left.toFixed(1)+'초':active?'탑승':state==='ready'?'사용 가능':charge+'%';
  $('time').textContent=fmt(elapsed);$('status').textContent=text;
  ability('helper',active?left/WIND_DURATION:windCharge/WIND_CHARGE,state,'자전거 '+text);
  $('helper').querySelector('i').dataset.left=riding?left.toFixed(1):'';
@@ -1111,7 +1066,6 @@ function cabState(time){
 }
 const cabClock=(tile,time,originX=0)=>time+(Math.abs(tile/TILE)%5)*3.35+(Math.abs(originX/STREET_WIDTH)%5)*4.1;
 function pedicab(tile,time,originX=0){
- if(windRide?.cab?.ox===originX&&windRide.cab.oy===tile)return;
  const ride=cabState(cabClock(tile,time,originX));
  if(!ride)return;
  const {x,y,t,moving,side,aboard}=ride, foot=tile+y;
@@ -1155,7 +1109,6 @@ function drawBicycle(x,foot,time,moving,side,rider,face){
 const cabLines=["바람입니다.","타세요!"];
 let cabNotices=new Map(), cabLineIndex=0;
 function cabCallout(ox,oy,time,visible){
- if(windRide?.cab?.ox===ox&&windRide.cab.oy===oy)return;
  const cab=cabState(cabClock(oy,time,ox));
  if(!cab)return;
  const actor={x:ox+SIDE_SPACE+cab.x,y:oy+cab.y-5};
@@ -1241,15 +1194,15 @@ function drawBoardingCue(){
  if(!windRide)return;
  if(windRide.phase==='boarding'){
   const q=windRide.time/BOARDING_CUE;
-  const phase=q<.28?(q/.28-1):q>.68?(q-.68)/.32:0;
-  const x=W/2+phase*(W+52),y=H*.43;
+  const shift=q<.24?-78*(1-q/.24):q>.66?(q-.66)/.34*(W+52):0;
+  const x=W/2+shift,y=H*.43;
   c.save();c.translate(x,y);c.transform(1,-.11,0,1,0,0);
   rect(c,'#25243a88',-145,-19,298,44);
   rect(c,'#49355a',-152,-24,304,43);
   rect(c,'#eaca99',-152,-24,304,2);rect(c,'#eaca99',-152,17,304,2);
   c.textAlign='center';c.textBaseline='middle';c.font='29px Galmuri11, monospace';
-  c.strokeStyle='#211a31';c.lineWidth=5;c.strokeText('타세요!!!',0,-2);
-  c.fillStyle='#fff0c9';c.fillText('타세요!!!',0,-2);
+  c.strokeStyle='#211a31';c.lineWidth=5;c.strokeText('타세요!',0,-2);
+  c.fillStyle='#fff0c9';c.fillText('타세요!',0,-2);
   c.restore();
  }else if(windRide.phase==='riding'&&windRide.time<.65){
   const q=windRide.time/.65;
@@ -1275,7 +1228,7 @@ function draw(t){
   for(let x=Math.floor(left/STREET_WIDTH)*STREET_WIDTH;x<right;x+=STREET_WIDTH){
    c.drawImage(parks[layoutIndex(x/STREET_WIDTH,y/TILE)],0,0,STREET_WIDTH,TILE,x,y,STREET_WIDTH,TILE);
    c.save();c.translate(x+SIDE_SPACE,0);
-   streetLife(y,t,x);
+   if(mode==='play'||mode==='over')streetLife(y,t,x);
    c.restore();
   }
  }
@@ -1300,7 +1253,7 @@ function draw(t){
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
   sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
  }
- if(windRide?.cab&&(windRide.phase==='pickup'||windRide.phase==='leaving')){
+ if(windRide?.phase==='leaving'){
   const cab=windRide.cab;
   drawBicycle(cab.x,cab.y,t,true,cab.side,null,cab.face);
  }
@@ -1384,6 +1337,10 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
+
 
 
 
