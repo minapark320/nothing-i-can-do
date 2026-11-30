@@ -30,7 +30,7 @@ const main=document.querySelector("main"); const canvas=$('field'), c=canvas.get
 const SIDE_SPACE=48, STREET_WIDTH=W+SIDE_SPACE*2;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
+const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=9;
 const WIND_CHARGE=15, WIND_DURATION=3, BOARDING_CUE=.44, HEAD_START=.5;
 const lines=[
  ['d','뭐야, 텅 비었잖아.'],['j','저기요, 그거 제 건데요.'],
