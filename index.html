@@ -21,7 +21,7 @@ const main=document.querySelector("main"); const canvas=$('field'), c=canvas.get
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
-const HELPER_CHARGE=20, HELPER_DURATION=2.5;
+const HELPER_CHARGE=20, HELPER_DURATION=2.5, HEAD_START=.5;
 const lines=[
  ['d','뭐야, 텅 비었잖아.'],['j','저기요, 그거 제 건데요.'],
  ['d','조선 분이셨습니까?'],['h','죄송합니다. 너무 한가하고…'],
@@ -536,13 +536,19 @@ function evadeJagyeong(dt){
   d.escape=null;d.replan=elapsed+.37;
   let best=-Infinity;
   const away=Math.atan2(d.y-j.y,d.x-j.x);
+  const orbitAngle=Math.atan2(d.y-h.y,d.x-h.x);
+  const tangentX=-Math.sin(orbitAngle),tangentY=Math.cos(orbitAngle);
+  const flankX=h.x-h.dy*67-h.dx*12,flankY=h.y+h.dx*67-h.dy*12;
   for(let i=0;i<10;i++){
    const angle=away+i*Math.PI/5;
    const target={x:d.x+Math.cos(angle)*37,y:d.y+Math.sin(angle)*37};
    const gap=dist(h,target);
    if(gap>DEOKHYUNG_RANGE||!pass(target.x,target.y))continue;
    const clear=pass((d.x+target.x)/2,(d.y+target.y)/2);
-   const score=Math.min(114,dist(j,target))*.9-Math.abs(gap-75)*.68-(clear?0:40);
+   const arc=tangentX*Math.cos(angle)+tangentY*Math.sin(angle);
+   const company=h.running?-Math.min(78,Math.hypot(target.x-flankX,target.y-flankY))*.13:0;
+   const score=Math.min(114,dist(j,target))*(threat<66?1.15:.46)
+    -Math.abs(gap-77)*.9+arc*(threat<66?3:19)+company-(clear?0:40);
    if(score>best){best=score;d.escape=target}
   }
   if(!d.escape){
@@ -551,7 +557,7 @@ function evadeJagyeong(dt){
   }
   d.waypoint=null;
  }
- const speed=separation>DEOKHYUNG_RANGE?174:threat<66?134:91;
+ const speed=separation>DEOKHYUNG_RANGE?174:threat<66?134:h.running?117:76;
  pursue(d,d.escape,speed,dt);
 }
 function updateDistraction(dt){
@@ -597,6 +603,7 @@ function update(dt){
  const y=input.y+held('s','arrowdown')-held('w','arrowup');
  const mag=Math.max(1,Math.hypot(x,y)), stride=151;
  h.running=Math.hypot(x,y)>.08;h.dx=x/mag;h.dy=y/mag;move(h,x/mag*stride,y/mag*stride,dt);
+ if(elapsed<HEAD_START){evadeJagyeong(dt);return}
  const speed=119+Math.min(53,elapsed*1.12);
  const catchup=clamp((dist(h,j)-66)*1.15,0,60);
  const danger=!event&&elapsed>=stumbleUntil&&dist(h,j)<DANGER_GAP;
@@ -859,7 +866,7 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'||dist(j,d)<66||dist(h,d)>DEOKHYUNG_RANGE?'run':'walk'):'idle'],[j,'j',mode==='play'&&!event?(isStumbling()?'sit':'run'):'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'||dist(j,d)<66||dist(h,d)>DEOKHYUNG_RANGE?'run':'walk'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isStumbling()?'sit':'run'):'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
@@ -876,7 +883,7 @@ function draw(t){
   light.addColorStop(1,'#111d3bbd');
   c.fillStyle=light;c.fillRect(0,0,W,H);
  }
- if(mode==='play'&&!event&&!isStumbling()&&dist(h,j)<42){
+ if(mode==='play'&&elapsed>=HEAD_START&&!event&&!isStumbling()&&dist(h,j)<42){
   c.strokeStyle='rgba(191,61,45,'+((42-dist(h,j))/45)+')';c.lineWidth=14;c.strokeRect(4,4,W-8,H-8);
  }
  if(mode==='play'){
@@ -919,7 +926,7 @@ function draw(t){
   }else if(elapsed<stumbleUntil){
    if(!isStumbling()&&stumbleSpeech)bubble(j,stumbleSpeech);
   }
-  else if(!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
+  else if(elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
  }
  if(mode==='intro'&&openingFade<OPENING_FADE){
   const progress=openingFade/OPENING_FADE;
@@ -947,6 +954,9 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
 
 
 
