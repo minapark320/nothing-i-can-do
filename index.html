@@ -441,7 +441,7 @@ try{best=Number(localStorage.getItem('jigap-best'))||0}catch{}
 const fmt=x=>x.toFixed(1)+'초';
 $('best').textContent=fmt(best);
 let sprintUntil=0, sprintAgain=0, nearFor=0, kneelUntil=0, jagyeongLineIndex=0, sprintSpeech="";
-const DANGER_GAP=35, DANGER_TIMEOUT=2, KNEEL_DURATION=.3, SPRINT_GAP=128, SPRINT_DURATION=1;
+const DANGER_GAP=35, DANGER_TIMEOUT=1, KNEEL_DURATION=.3, SPRINT_GAP=128, SPRINT_DURATION=1;
 let mode='menu', elapsed=0, intro=0, windCharge=0, event=null, windRide=null, contactAfter=0;
 let h,j,d;
 let dialogue=0, openingFade=0;
@@ -829,7 +829,7 @@ function grabNearby(){
  startGrab();
  return true;
 }
-const DEOKHYUNG_RANGE=108, DEOKHYUNG_DANGER=49;
+const DEOKHYUNG_RANGE=108, DEOKHYUNG_DANGER=43, HANGIL_SPEED=151;
 function evadeJagyeong(dt){
  const separation=dist(h,d), threat=dist(j,d);
  const beforeX=d.x,beforeY=d.y;
@@ -841,7 +841,9 @@ function evadeJagyeong(dt){
   d.moving=Math.hypot(d.x-beforeX,d.y-beforeY)>dt*12;
   return;
  }
- d.evading=threat<(d.evading?68:DEOKHYUNG_DANGER);
+ if(threat<DEOKHYUNG_DANGER)d.threatFor=(d.threatFor??0)+dt;
+ else if(threat>62)d.threatFor=0;
+ d.evading=threat<62&&(d.evading||d.threatFor>=.23);
  if(d.evading){
   d.escort=null;
   if(!d.escape||elapsed>=d.replan||dist(d,d.escape)<6||dist(h,d.escape)>DEOKHYUNG_RANGE+8){
@@ -860,18 +862,21 @@ function evadeJagyeong(dt){
    d.waypoint=null;
   }
   if(d.escape)pursue(d,d.escape,117,dt);
-  else if(separation>DEOKHYUNG_RANGE)pursue(d,h,164,dt);
+  else if(separation>DEOKHYUNG_RANGE)pursue(d,h,HANGIL_SPEED,dt);
  }else{
   if(d.escape){d.escape=null;d.waypoint=null}
-  if(h.running||separation>DEOKHYUNG_RANGE||separation<20){
-   if(!d.escort||elapsed>=d.escortAt||dist(h,d.escort)>105||dist(d,d.escort)<7){
-    d.escort=null;d.escortAt=elapsed+.45;d.waypoint=null;
-    for(const [ox,oy] of [[-49,12],[-43,-16],[-34,27],[-24,36],[39,17]]){
-     const target={x:h.x+ox,y:h.y+oy};
+  if(h.running||separation>DEOKHYUNG_RANGE||separation<16){
+   if(!d.escort||elapsed>=d.escortAt||dist(h,d.escort)>75||dist(d,d.escort)<6){
+    d.escort=null;d.escortAt=elapsed+.28;d.waypoint=null;
+    const pace=Math.hypot(h.dx??0,h.dy??0);
+    if(pace>.18){d.lastDx=h.dx/pace;d.lastDy=h.dy/pace}
+    const dx=d.lastDx??h.face,dy=d.lastDy??0;
+    for(const [back,side] of [[29,10],[34,0],[28,-14],[14,24]]){
+     const target={x:h.x-dx*back+dy*side,y:h.y-dy*back-dx*side};
      if(pass(target.x,target.y)){d.escort=target;break}
     }
    }
-   if(d.escort&&dist(d,d.escort)>7)pursue(d,d.escort,separation>89?176:separation>55?151:104,dt);
+   if(d.escort&&dist(d,d.escort)>6)pursue(d,d.escort,separation>43?HANGIL_SPEED:135,dt);
   }else d.escort=null;
  }
  d.moving=Math.hypot(d.x-beforeX,d.y-beforeY)>dt*12;
@@ -911,7 +916,7 @@ function update(dt){
  const held=(a,b)=>Number(keys.has(a)||keys.has(b));
  const x=input.x+held('d','arrowright')-held('a','arrowleft');
  const y=input.y+held('s','arrowdown')-held('w','arrowup');
- const mag=Math.max(1,Math.hypot(x,y)), stride=151;
+ const mag=Math.max(1,Math.hypot(x,y)), stride=HANGIL_SPEED;
  const riding=rideWind(dt);
  if(!riding)moveHangil(x/mag*stride,y/mag*stride,dt);
  if(elapsed<HEAD_START){evadeJagyeong(dt);return}
@@ -1356,6 +1361,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
