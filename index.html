@@ -47,23 +47,23 @@ const jagyeongLines=[
  '하나도 없어 하나도 없어'
 ];
 const buildings=[
- [0,76,90,63,'shop','CAFÉ'],[233,78,87,65,'shop','PÂTISSERIE'],
- [0,199,72,42,'shop','洋裝店'],[251,193,69,54,'shop','商行'],
- [0,247,89,46,'shop','茶館'],[242,247,78,46,'shop','CINÉMA'],
- [0,336,71,45,'shop','旅館'],[251,356,69,72,'shop','商行'],
- [0,0,67,65,'shop','商行'],[252,0,68,65,'shop','商行'],
+ [37,78,53,61,'shop','CAFÉ'],[233,78,50,65,'shop','PÂTISSERIE'],
+ [37,199,43,42,'shop','洋裝店'],[251,193,34,54,'shop','商行'],
+ [0,265,89,28,'shop','茶館'],[242,258,44,35,'shop','CINÉMA'],
+ [37,336,42,45,'shop','旅館'],[251,356,39,64,'shop','商行'],
+ [0,0,67,51,'shop','商行'],[252,0,68,51,'shop','商行'],
  [0,431,70,49,'shop','商行'],[249,431,71,49,'shop','商行']
 ];
 const streetProps=[
- [65,157,18,15,'cargo'],[88,173,16,12,'bike'],[226,189,17,14,'cargo'],[81,365,16,12,'cargo']
+ [88,171,16,12,'bike'],[226,189,17,14,'cargo'],
+ [116,93,38,15,'cart'],[148,199,24,14,'news'],
+ [198,300,23,22,'cargo'],[172,365,22,14,'cart']
 ];
 const layouts=[
- [...buildings,...streetProps,[141,88,29,17,'cart'],[108,37,24,12,'cargo'],
-  [110,220,23,17,'news'],[155,149,20,14,'bench'],[129,195,22,14,'bench'],[203,52,27,16,'news'],
-  [197,298,23,24,'cargo'],[166,365,22,15,'cart'],[163,407,13,13,'pot']],
- [...buildings,...streetProps,[116,100,28,16,'cart'],[151,46,23,13,'cargo'],
-  [132,230,23,17,'news'],[150,170,23,17,'cargo'],[117,196,25,14,'bench'],[200,96,28,16,'news'],
-  [205,306,21,25,'cargo'],[176,376,24,15,'cart'],[156,411,13,13,'pot']]
+ [...buildings,...streetProps],
+ [...buildings.map(block=>block[5]==='PÂTISSERIE'
+  ?[block[0],block[1]+18,...block.slice(2)]
+  :block),...streetProps]
 ];
 const layoutIndex=(column,row)=>((column+row)%2+2)%2;
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -185,15 +185,20 @@ function storefront(ctx,x,y,w,h,sign){
 }
 function drawStreetTile(p,blocks){
 paving(p,0,TILE);
-for(const [x,y,w,h] of [[0,149,114,45],[210,149,110,43],[0,294,114,41],[209,294,111,41]]){
- rect(p,'#394861',x,y,w,h);
- rect(p,'#777684',x,y,w,1);rect(p,'#777684',x,y+h-1,w,1);
- for(let i=0;i<w-5;i+=17){
-  rect(p,'#435670',x+i,y+2,Math.min(16,w-i),8);
-  rect(p,'#495970',x+i,y+11,Math.min(16,w-i),9);
+for(const [x,y,w,h] of [
+ [0,149,114,45],[210,149,110,43],[0,294,114,41],[209,294,111,41],
+ [9,62,22,194],[11,310,21,88],[292,62,23,362],
+ [12,61,102,15],[209,61,105,15],[9,247,104,15],[209,246,106,12],
+ [12,386,102,14],[210,426,103,12]
+]){
+ rect(p,'#404d64',x,y,w,h);
+ for(let row=0;row<h;row+=12){
+  const inset=row%24===0?1:6;
+  for(let col=inset;col<w-3;col+=15)
+   rect(p,'#4d5970',x+col,y+row+1,Math.min(12,w-col),Math.min(8,h-row-1));
  }
 }
-for(const [x,y,w,h] of [[8,145,42,16],[267,175,43,13],[12,232,43,9],[270,252,38,12],[8,301,45,11],[266,337,46,14]]){
+for(const [x,y,w,h] of [[49,147,26,13],[261,176,23,12],[47,232,25,9],[255,248,27,8],[47,302,28,11],[263,337,20,12]]){
  rect(p,'#62636c',x-2,y-2,w+4,h+4);
  rect(p,'#3c5248',x,y,w,h);
  for(let i=2;i<w-2;i+=5){
@@ -892,13 +897,13 @@ function streetLife(tile,t,originX=0){
   const y=tile+(crossing?305:292+clock*16.25);
   streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
- const near=Math.hypot(h.x-originX-57,h.y-(tile+237))<87;
+ const near=Math.hypot(h.x-originX-58,h.y-(tile+237))<87;
  if(near&&t%2.2<.72){
   const visible=Math.min(1,(t%2.2)*10);
   const y=tile+236;
-  rect(c,'#4a283e',24,y-24,24,24);
-  streetPerson(36,y+8-4*visible,'tailor',t,1);
-  rect(c,'#8b4054',24,y-24,5,23);rect(c,'#8b4054',43,y-24,5,23);
+  rect(c,'#4a283e',46,y-24,24,24);
+  streetPerson(58,y+8-4*visible,'tailor',t,1);
+  rect(c,'#8b4054',46,y-24,5,23);rect(c,'#8b4054',65,y-24,5,23);
  }
 }
 function drawPursuerArrow(){
@@ -1030,6 +1035,8 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
 
 
 
