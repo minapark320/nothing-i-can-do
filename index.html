@@ -66,8 +66,10 @@ const buildings=[
 const streetProps=[
  [84,192,16,12,'bike'],[227,216,17,14,'cargo'],
  [116,100,38,15,'cart'],[108,49,24,14,'news'],
- [208,313,23,16,'cargo'],[172,367,22,14,'cart'],[184,443,13,13,'pot']
+ [208,313,23,16,'cargo'],[172,367,22,14,'cart'],[184,443,13,13,'pot'],
+ [152,25,18,14,'cargo'],[-25,106,12,12,'pot'],[310,271,13,13,'pot']
 ];
+const marketCrates=[147,258,18,14,'cargo'];
 const sideCorners=[
  [-SIDE_SPACE,201,SIDE_SPACE+12,19,'corner'],
  [10,348,43,16,'corner'],
@@ -75,13 +77,13 @@ const sideCorners=[
  [314,336,STREET_WIDTH-SIDE_SPACE-314,20,'corner']
 ];
 const baseStreetLayouts=[
- [...buildings,...streetProps,...sideCorners,[153,149,22,15,'cart']],
+ [...buildings,...streetProps,marketCrates,...sideCorners,[153,149,22,15,'cart'],[138,412,15,11,'cargo']],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-   :block),...streetProps.map(prop=>prop[4]==="news"?[201,248,...prop.slice(2)]:prop),[195,405,18,14,'cargo'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,248,...prop.slice(2)]:prop),marketCrates,[195,405,18,14,'cargo'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
 ];
 const tailorShop=[123,250,51,45,'shop','洋裝店'];
-const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks,tailorShop])];
+const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks.filter(block=>block!==marketCrates),tailorShop])];
 const layouts=streetLayouts.map(blocks=>blocks.map(([x,...rest])=>[x+SIDE_SPACE,...rest]));
 const hasTailor=(column,row)=>((column+2*row)%3+3)%3===1;
 const layoutIndex=(column,row)=>((column+row)%2+2)%2+(hasTailor(column,row)?2:0);
@@ -329,7 +331,7 @@ function drawPot(ctx,x,y){
  rect(ctx,'#6c8065',x-3,y-11,9,8);
  rect(ctx,'#a2a577',x-3,y-9,5,2);
 }
-for(const [x,y] of [[101,130],[239,172],[102,285],[235,319],[78,355]])drawPot(p,x,y);
+for(const [x,y] of [[101,130],[239,172],[102,285],[235,319],[78,355],[-19,395],[342,395]])drawPot(p,x,y);
 }
 const parks=streetLayouts.map(blocks=>{
  const art=document.createElement('canvas');
@@ -1081,7 +1083,12 @@ function pedicab(tile,time,originX=0){
 }
 function drawBicycle(x,foot,time,moving,side,rider,face){
  const pedal=moving&&Math.floor(time*12)%2?1:0;
+ const carryingHangil=rider==='h';
  rect(c,'#1d243562',x-7,foot+1,14,4);
+ if(carryingHangil){
+  rect(c,'#d8bc89',x-6,foot-9,12,3);
+  rect(c,'#9b765f',x-5,foot-6,10,3);
+ }
  if(side){
   for(const wheel of [x-7,x+7]){
    rect(c,'#202231',wheel-3,foot-4,7,7);rect(c,'#746777',wheel-2,foot-3,5,5);
@@ -1090,19 +1097,19 @@ function drawBicycle(x,foot,time,moving,side,rider,face){
   rect(c,'#9e7774',x-7,foot-5,15,2);
   const back=x-face*6;
   rect(c,'#593e51',back-3,foot-8,7,2);
-  if(rider==='h')sprite(c,back,foot-5,'h',time,'ride',face,SPRITE_SCALE);
+  if(carryingHangil)sprite(c,back-face*2,foot-7,'h',time,'ride',face,SPRITE_SCALE);
   sprite(c,x+face*3,foot-4,'driver',time,moving?'pedal':'idle',face,.43);
   rect(c,'#97909d',x+face*6-2,foot-9,5,1);
   return;
  }
  rect(c,'#593e51',x-5,foot-10,10,5);
  if(rider==='passenger')streetPerson(x+4,foot-7,'passenger',time,1,-1,'front');
- if(rider==='h')sprite(c,x+4,foot-8,'h',time,'ride',1,SPRITE_SCALE);
+ if(carryingHangil)sprite(c,x+6,foot-12,'h',time,'ride',1,SPRITE_SCALE);
  sprite(c,x,foot-5,'driver',time,moving?'pedal':'idle',1,.43);
  rect(c,'#202231',x-2,foot-6,5,10);
- rect(c,'#70616e',x-1,foot-5,2,8);
+ rect(c,carryingHangil?'#a48687':'#70616e',x-1,foot-5,2,8);
  rect(c,'#94756c',x-1,foot-10,2,6);
- rect(c,'#73717d',x-7,foot-11,14,2);
+ rect(c,carryingHangil?'#b8a7a4':'#73717d',x-7,foot-11,14,2);
  rect(c,'#4e424f',x-7,foot-11,3,2);rect(c,'#4e424f',x+5,foot-11,2,2);
  rect(c,'#87707c',x-4,foot-2+pedal,3,1);rect(c,'#87707c',x+2,foot-1-pedal,3,1);
 }
@@ -1244,14 +1251,15 @@ function draw(t){
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
+ const onBicycle=windRide?.phase==='riding'||windRide?.phase==='boarding';
  for(const [a,kind,pose] of actors){
-  if(kind==='h'&&(windRide?.phase==='riding'||windRide?.phase==='boarding')){
-   const cab=windRide.cab;
-   drawBicycle(cab.x,cab.y,t,h.running,cab.side,'h',cab.face);
-   continue;
-  }
+  if(kind==='h'&&onBicycle)continue;
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
   sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
+ }
+ if(onBicycle){
+  const cab=windRide.cab;
+  drawBicycle(cab.x,cab.y,t,windRide.phase==='riding',cab.side,'h',cab.face);
  }
  if(windRide?.phase==='leaving'){
   const cab=windRide.cab;
@@ -1337,6 +1345,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
