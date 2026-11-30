@@ -7,7 +7,7 @@
 <meta property="og:description" content="상하이 밤거리에서 펼쳐지는 한길이와 덕형이의 추격전.">
 <meta property="og:type" content="website">
 
-<main>
+<main data-phase="intro" style="background:#000">
 <canvas id="field" width="320" height="490" aria-label="상하이 골목 추격전"></canvas>
 <header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>최고의 조력자</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
 <footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>최고의 조력자</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
@@ -20,8 +20,8 @@ const $=id=>document.getElementById(id);
 const main=document.querySelector("main"); const canvas=$('field'), c=canvas.getContext('2d'), W=320,H=490;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-const START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
-const HELPER_CHARGE=20, HELPER_DURATION=2.5, HELPER_RECOVER=.4;
+const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
+const HELPER_CHARGE=20, HELPER_DURATION=2.5;
 const lines=[
  ['d','뭐야, 텅 비었잖아.'],['j','저기요, 그거 제 건데요.'],
  ['d','조선 분이셨습니까?'],['h','죄송합니다. 너무 한가하고…'],
@@ -346,10 +346,10 @@ try{best=Number(localStorage.getItem('jigap-best'))||0}catch{}
 const fmt=x=>x.toFixed(1)+'초';
 $('best').textContent=fmt(best);
 let closeTime=0, stumbleUntil=0, jagyeongLineIndex=0, stumbleSpeech="";
-const STUMBLE_LINE=.83, STUMBLE_PAUSE=.1, DANGER_GAP=35;
-let mode='menu', elapsed=0, intro=0, helperCharge=0, event=null, randomAt=0, contactAfter=0;
+const STUMBLE_LINE=.83, STUMBLE_PAUSE=.1, DANGER_GAP=35, DANGER_TIME=3;
+let mode='menu', elapsed=0, intro=0, helperCharge=0, event=null, contactAfter=0;
 let h,j,d;
-let dialogue=0;
+let dialogue=0, openingFade=0;
 const camera={x:0,y:0,zoom:ZOOM};
 function followCamera(dt){
  const ease=1-Math.exp(-dt*10);
@@ -409,24 +409,18 @@ $('sound').onclick=()=>{muted=!muted;if(!muted)unlock();$('sound').textContent=m
 const rockRiff=[165,165,196,165,220,196,165,147,165,165,247,220,196,165,147,196];
 function music(){
  if(!audio||audio.currentTime<nextBeat)return;
- if(mode==='intro'){
-  const melody=[262,330,392,349,294,349,440,392];
-  note(melody[beat++%8],.12,.026);
-  nextBeat=audio.currentTime+.27;
-  return;
- }
  const step=beat++%16,freq=rockRiff[step];
  note(freq,.11,.021,0,'sawtooth');
  note(freq*1.5,.075,.009,0,'square');
  if(step%2===0)note(freq/2,.15,.04);
  if(step%4===0)note(step%8===0?64:128,.065,.04,0,step%8===0?'sine':'triangle');
  else note(1380,.028,.008,0,'square');
- nextBeat=audio.currentTime+Math.max(.104,.16-elapsed*.00075);
+ nextBeat=audio.currentTime+.145;
 }
 function launch(){
- resetActors();clearInput();dialogue=0;contactAfter=0;cabNotices.clear();elapsed=intro=helperCharge=0;event=null;
- closeTime=0;stumbleUntil=0;jagyeongLineIndex=0;stumbleSpeech="";nearBeat=0;randomAt=13+Math.random()*4;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
- $('cover').hidden=true;$('skip').hidden=false;
+ resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=helperCharge=0;event=null;
+ closeTime=0;stumbleUntil=0;jagyeongLineIndex=0;stumbleSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
+ $('cover').hidden=true;$('skip').hidden=true;
  Object.assign(d,{x:171,y:305,face:-1});Object.assign(j,{x:190,y:288,face:-1});note(310)
  hud();
 }
@@ -435,7 +429,7 @@ $('skip').onclick=()=>{unlock();startChase()};
 function startChase(){
  if(mode!=='intro')return;
  mode='play';main.dataset.phase=mode;
- $('skip').hidden=true;beat=0;nextBeat=0;note(530,.18);
+ $('skip').hidden=true;note(530,.18);
 }
 const tileY=y=>((y%TILE)+TILE)%TILE;
 const tileX=x=>((x%W)+W)%W;
@@ -490,34 +484,20 @@ function pursue(a,target,speed,dt){
 }
 function advanceDialogue(){
  if(mode==='intro'&&(!audio||audio.state!=='running'))unlock();
- if(mode!=='intro'||dialogue>=lines.length)return;
+ if(mode!=='intro'||openingFade<OPENING_FADE||dialogue>=lines.length)return;
  dialogue++;
  if(dialogue===lines.length){note(660,.11);note(990,.19,.05,.09)}
  else note(525,.07,.022);
 }
 canvas.addEventListener('click',advanceDialogue);
 function canCall(){return mode==='play'&&!event&&helperCharge>=HELPER_CHARGE}
-function beginEvent(called){
- if(event||mode!=='play')return;
- if(called){helperCharge=0;stumbleUntil=0;}
- const heading=Math.atan2(j.y-h.y,j.x-h.x);
- const options=[0,.55,-.55,1.1,-1.1,2,-2,3.14].map(offset=>{
-  const angle=heading+offset, dx=Math.cos(angle),dy=Math.sin(angle);
-  const spawn={x:j.x-dx*14,y:j.y-dy*14};
-  const reach=called?46:25;
-  const lure={x:j.x+dx*reach,y:j.y+dy*reach};
-  let room=0;
-  for(let n=5;n<=75&&pass(j.x+dx*n,j.y+dy*n);n+=5)room=n;
-  return {spawn,lure,room,away:dist(lure,h)};
- }).filter(o=>pass(o.spawn.x,o.spawn.y)&&pass(o.lure.x,o.lure.y));
- options.sort((a,b)=>(b.room+b.away*.45)-(a.room+a.away*.45));
- const route=options[0];
- if(called&&route)Object.assign(d,route.spawn);
- if(called&&!route)Object.assign(d,{x:j.x,y:j.y});
- event={called,time:0,phase:'lure',lure:route?.lure??{x:j.x,y:j.y}};
- j.waypoint=null;note(called?620:440,.12);if(called)note(880,.11,.04,.09);
+function call(){
+ if(!canCall())return;
+ helperCharge=0;stumbleUntil=0;closeTime=0;
+ event={called:true,time:0,phase:'approach',grabStart:0};
+ d.waypoint=null;j.waypoint=null;
+ note(620,.12);note(880,.11,.04,.09);
 }
-function call(){if(canCall())beginEvent(true)}
 $('helper').onclick=call;
 const moveKeys=['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s'];
 addEventListener('keydown',e=>{
@@ -538,15 +518,54 @@ function end(){
 let nearBeat=0;
 const overlapsDeokhyung=()=>Math.abs(j.x-d.x)<7&&Math.abs(j.y-d.y)<6;
 const isStumbling=()=>elapsed>=stumbleUntil-STUMBLE_PAUSE&&elapsed<stumbleUntil;
-function grabNearby(){
- if(event||isStumbling()||elapsed<contactAfter||!overlapsDeokhyung())return false;
- event={called:false,contact:true,phase:'grab',time:0,grabStart:0};
+function startGrab(){
+ event.phase='grab';event.grabStart=event.time;
  j.face=d.x<j.x?-1:1;
  note(190,.13,.05);
+}
+function grabNearby(){
+ if(event||isStumbling()||elapsed<contactAfter||!overlapsDeokhyung())return false;
+ event={called:false,time:0};
+ startGrab();
+ return true;
+}
+function followHangil(dt){
+ const heading=h.running?Math.atan2(h.dy,h.dx):0;
+ for(const offset of [2.53,-2.53,1.57,-1.57,3.14,0]){
+  const angle=heading+offset;
+  const target={x:h.x+Math.cos(angle)*29,y:h.y+Math.sin(angle)*29};
+  if(!pass(target.x,target.y))continue;
+  if(dist(d,target)>6)pursue(d,target,dist(h,d)>43?178:143,dt);
+  return;
+ }
+ if(dist(h,d)>33)pursue(d,h,160,dt);
+}
+function updateDistraction(dt){
+ if(!event)return false;
+ event.time+=dt;
+ const duration=event.called?HELPER_DURATION:WALKBY_GRAB;
+ if(event.time>=duration){
+  event=null;contactAfter=elapsed+WALKBY_COOLDOWN;
+  d.waypoint=null;j.waypoint=null;
+  return false;
+ }
+ if(event.phase==='approach'){
+  pursue(d,j,192,dt);
+  if(overlapsDeokhyung()&&event.time<=duration-WALKBY_GRAB)startGrab();
+ }else if(event.phase==='grab'){
+  if(event.called&&event.time-event.grabStart>=WALKBY_GRAB)event.phase='recover';
+ }else{
+  followHangil(dt);
+ }
  return true;
 }
 function update(dt){
  if(mode==='intro'){
+  if(openingFade<OPENING_FADE){
+   openingFade=Math.min(OPENING_FADE,openingFade+dt);
+   if(openingFade===OPENING_FADE)$('skip').hidden=false;
+   return;
+  }
   if(dialogue===lines.length){intro+=dt;if(intro>=START_DURATION)startChase()}
   return;
  }
@@ -568,48 +587,17 @@ function update(dt){
  const catchup=clamp((dist(h,j)-66)*1.15,0,60);
  const danger=!event&&elapsed>=stumbleUntil&&dist(h,j)<DANGER_GAP;
  closeTime=danger?closeTime+dt:0;
- if(closeTime>=5){
+ if(closeTime>=DANGER_TIME){
   closeTime=0;
   stumbleSpeech=jagyeongLines[jagyeongLineIndex];
   jagyeongLineIndex=(jagyeongLineIndex+1)%jagyeongLines.length;
   stumbleUntil=elapsed+Math.max(STUMBLE_LINE,stumbleSpeech.length*.065)+STUMBLE_PAUSE;
   j.waypoint=null;note(250,.14,.05);
  }
- if(!event&&!isStumbling()&&elapsed>=randomAt&&!grabNearby())beginEvent(false);
- if(event){
-  const duration=event.contact?WALKBY_GRAB:event.called?HELPER_DURATION:3.1;
-  const lureTime=event.called?HELPER_DURATION-HELPER_RECOVER-WALKBY_GRAB:.9;
-  const recoverAt=event.contact?duration:event.called?duration-HELPER_RECOVER:duration-1;
-  event.time+=dt;
-  if(event.time>=duration){
-   const {called,contact}=event;event=null;
-   if(contact)contactAfter=elapsed+WALKBY_COOLDOWN;
-   if(!contact)randomAt=Math.max(randomAt,elapsed+(called?7:13)+Math.random()*5);
-  }else if(event.time>=recoverAt){
-   if(event.phase!=='recover'){
-    event.phase='recover';j.face=h.x<j.x?-1:1;note(590);
-   }
-   const angle=Math.atan2(d.y-j.y,d.x-j.x);
-   toward(d,{x:d.x+Math.cos(angle)*30,y:d.y+Math.sin(angle)*30},65,dt);
-  }else if(event.phase==='grab'||(event.time>=(event.called?lureTime:lureTime-.15)&&overlapsDeokhyung())){
-   if(event.phase==='lure'){
-    event.phase='grab';event.grabStart=event.time;
-    note(190,.16,.055);note(280,.13,.04,.12);
-   }
-   if(dist(j,d)>10)toward(j,d,Math.max(speed,144),dt);
-  }else{
-   if(event.time<lureTime)toward(d,event.lure,event.called?71:150,dt);
-   toward(j,d,Math.max(speed,event.called?145:190),dt);
-  }
- }
- if(!event){
+ if(!updateDistraction(dt)){
   const lead=Math.min(13,elapsed*.85), prediction={x:h.x+x/mag*lead,y:h.y+y/mag*lead};
   if(!isStumbling())pursue(j,pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,speed+catchup,dt);
-  const roam=[{x:192,y:142},{x:202,y:274},{x:99,y:391},{x:110,y:171}];
-    const goal=roam[Math.floor(elapsed/4)%roam.length];
-  const nearbyY=goal.y+Math.round((h.y-goal.y)/TILE)*TILE;
-  const nearbyX=goal.x+Math.round((h.x-goal.x)/W)*W;
-  pursue(d,{x:nearbyX,y:nearbyY},57,dt);
+  followHangil(dt);
   if(isStumbling()||grabNearby())return;
   const gap=dist(h,j);
   if(gap<39&&elapsed>=nearBeat){note(110,.13,.036);nearBeat=elapsed+.5}
@@ -782,7 +770,8 @@ function pedicab(tile,time){
  rect(c,'#4e424f',x-7,foot-11,3,2);rect(c,'#4e424f',x+5,foot-11,2,2);
  rect(c,'#87707c',x-4,foot-2+pedal,3,1);rect(c,'#87707c',x+2,foot-1-pedal,3,1);
 }
-let cabNotices=new Map();
+const cabLines=["바람입니다.","타세요!"];
+let cabNotices=new Map(), cabLineIndex=0;
 function cabCallout(ox,oy,time,visible){
  const cab=cabState(cabClock(oy,time));
  if(!cab)return;
@@ -790,11 +779,12 @@ function cabCallout(ox,oy,time,visible){
  const sx=(actor.x-camera.x)*camera.zoom,sy=(actor.y-camera.y)*camera.zoom*DEPTH;
  if(dist(h,actor)>105||sx<13||sx>W-13||sy<55||sy>H-12)return;
  const key=ox+','+oy;
- const until=cabNotices.get(key)??time+1.2;
- visible.set(key,until);
+ const notice=cabNotices.get(key)??{until:time+1.2,text:cabLines[cabLineIndex++%cabLines.length]};
+ const {until,text}=notice;
+ visible.set(key,notice);
  if(time>=until)return;
  c.save();c.globalAlpha=.44*Math.min(1,(until-time)*5);
- bubble(actor,'바람입니다!');c.restore();
+ bubble(actor,text);c.restore();
 }
 function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
@@ -855,7 +845,7 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?'run':'walk'):'idle'],[j,'j',mode==='play'&&event?.phase!=='recover'&&event?.phase!=='grab'?(isStumbling()?'sit':'run'):'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'||dist(h,d)>43?'run':dist(h,d)>27||h.running?'walk':'idle'):'idle'],[j,'j',mode==='play'&&!event?(isStumbling()?'sit':'run'):'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
@@ -917,6 +907,11 @@ function draw(t){
   }
   else if(!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
  }
+ if(mode==='intro'&&openingFade<OPENING_FADE){
+  const progress=openingFade/OPENING_FADE;
+  c.fillStyle='rgba(0,0,0,'+(1-progress*progress*(3-2*progress))+')';
+  c.fillRect(0,0,W,H);
+ }
 }
 let previous=performance.now();
 document.addEventListener('visibilitychange',()=>{clearInput();previous=performance.now()});
@@ -938,6 +933,9 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
 
 
 
