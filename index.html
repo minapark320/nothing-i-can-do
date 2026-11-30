@@ -57,7 +57,7 @@ const jagyeongLines=[
 ];
 const buildings=[
  [53,78,37,61,'shop','CAFÉ'],[233,78,38,65,'shop','PÂTISSERIE'],
- [123,250,51,45,'shop','洋裝店'],[251,192,24,33,'shop','商行'],
+ [251,192,24,33,'shop','商行'],
  [43,265,35,32,'shop','茶館'],[242,262,33,31,'shop','CINÉMA'],
  [52,346,34,35,'shop','旅館'],[251,356,28,64,'shop','商行'],
  [-SIDE_SPACE,0,67+SIDE_SPACE,37,'shop','商行'],[252,0,68+SIDE_SPACE,37,'shop','商行'],
@@ -68,14 +68,17 @@ const streetProps=[
  [116,93,38,15,'cart'],[108,224,24,14,'news'],
  [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[184,120,13,13,'pot']
 ];
-const streetLayouts=[
+const baseStreetLayouts=[
  [...buildings,...streetProps],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
    :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop)]
 ];
+const tailorShop=[123,250,51,45,'shop','洋裝店'];
+const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks,tailorShop])];
 const layouts=streetLayouts.map(blocks=>blocks.map(([x,...rest])=>[x+SIDE_SPACE,...rest]));
-const layoutIndex=(column,row)=>((column+row)%2+2)%2;
+const hasTailor=(column,row)=>((2*column+row)%5+5)%5===4;
+const layoutIndex=(column,row)=>((column+row)%2+2)%2+(hasTailor(column,row)?2:0);
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function paving(ctx,y0,y1){
  rect(ctx,'#394861',0,y0,W,y1-y0);
@@ -1138,31 +1141,39 @@ function cabCallout(ox,oy,time,visible){
  bubble(actor,text);c.restore();
 }
 function tailorDance(tile,time,originX){
- const cycle=(time+(tile/TILE+originX/STREET_WIDTH)*2.23)%12;
- const clock=(cycle+12)%12;
- if(clock<.9||clock>=5.9)return;
- const dancing=clock>=1.85&&clock<5.05;
- const emerge=dancing?1:clock<1.85?(clock-.9)/.95:(5.9-clock)/.85;
+ if(mode!=='play'||elapsed<10||!hasTailor(originX/STREET_WIDTH,tile/TILE))return;
+ const clock=elapsed%10;
+ if(clock>=4.7)return;
+ const dancing=clock>=.75&&clock<3.85;
+ const emerge=dancing?1:clock<.75?clock/.75:(4.7-clock)/.85;
  const phase=time*5.3+tile/TILE;
  const sway=dancing?Math.sin(phase):0;
  const leg=Math.floor(phase/Math.PI)%2===0?1:-1;
  const x=149+sway*5,y=tile+291+emerge*19-Math.abs(sway)*2;
- c.save();c.translate(Math.round(x),Math.round(y));c.scale(.72,.72);
+ c.save();c.translate(Math.round(x),Math.round(y));c.scale(.52,.52);
  rect(c,'#25233388',-9,0,18,3);
- rect(c,'#2b2538',-5-leg*2,-9,4,9);rect(c,'#343245',3+leg*2,-9,4,9);
+ rect(c,'#373140',-5-leg*2,-9,4,9);rect(c,'#373140',3+leg*2,-9,4,9);
  rect(c,'#171522',-5-leg*2,-1,5,2);rect(c,'#171522',3+leg*2,-1,5,2);
- rect(c,'#3e2949',-8,-19,16,14);rect(c,'#5d3b60',-8,-18,5,13);
- rect(c,'#74506e',4,-17,5,12);rect(c,'#89647a',-8,-6,5,1);
- rect(c,'#fcdfc6',-2,-19,5,9);
+ rect(c,'#201d2b',-8,-19,16,17);rect(c,'#312a37',-9,-17,6,14);
+ rect(c,'#322a36',4,-17,5,15);
+ rect(c,'#a97d44',-8,-4,6,1);rect(c,'#b8894c',4,-4,4,1);
+ for(const [xx,yy] of [[-7,-15],[-6,-11],[-7,-7],[6,-15],[5,-11],[6,-7]]){
+  rect(c,'#d6a65c',xx,yy,2,1);rect(c,'#997247',xx+1,yy-1,1,3);
+ }
+ rect(c,'#f4dacb',-2,-19,5,9);
  for(let i=0;i<3;i++)rect(c,'#c9909e',-2,-17+i*2,4+i%2,1);
- rect(c,'#633c61',-13,-15-leg*3,7,4);rect(c,'#633c61',6,-15+leg*3,7,4);
- rect(c,'#e5b5a8',-14,-15-leg*3,3,3);rect(c,'#e5b5a8',11,-15+leg*3,3,3);
+ rect(c,'#292331',-13,-15-leg*3,7,4);rect(c,'#292331',6,-15+leg*3,7,4);
+ rect(c,'#c29659',-13,-15-leg*3,2,4);rect(c,'#c29659',11,-15+leg*3,2,4);
+ rect(c,'#e5b5a8',-15,-15-leg*3,3,3);rect(c,'#e5b5a8',12,-15+leg*3,3,3);
  rect(c,'#2b2538',-6,-29,13,11);rect(c,'#dfb3a8',-5,-27,11,8);
- rect(c,'#2d2338',-6,-27,5,3);rect(c,'#2d2338',1,-27,6,3);rect(c,'#2d2338',-1,-26,3,1);
- rect(c,'#d8c7ce',-5,-26,3,1);rect(c,'#d8c7ce',2,-26,3,1);
- rect(c,'#7f5366',0,-21,3,1);
- rect(c,'#272236',-8,-31,17,4);rect(c,'#53405a',-5,-33,12,3);
- rect(c,'#815d72',-4,-32,9,1);rect(c,'#332a41',2,-34,3,2);
+ for(const lens of [-6,1]){
+  rect(c,'#382936',lens+1,-27,3,1);rect(c,'#382936',lens+1,-23,3,1);
+  rect(c,'#382936',lens,-26,1,3);rect(c,'#382936',lens+4,-26,1,3);
+  rect(c,'#f1ddd6',lens+1,-26,3,2);rect(c,'#382936',lens+2,-25,1,1);
+ }
+ rect(c,'#382936',-1,-25,2,1);rect(c,'#7f5366',0,-21,3,1);
+ rect(c,'#15141e',-9,-30,17,3);rect(c,'#221e2a',-8,-33,14,4);
+ rect(c,'#393040',-6,-34,9,1);rect(c,'#181620',-3,-35,2,2);
  c.restore();
 }
 function streetLife(tile,t,originX=0){
@@ -1317,6 +1328,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
