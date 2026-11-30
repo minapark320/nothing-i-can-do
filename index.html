@@ -64,9 +64,9 @@ const buildings=[
  [-SIDE_SPACE,431,70+SIDE_SPACE,49,'shop','商行'],[249,431,71+SIDE_SPACE,49,'shop','商行']
 ];
 const streetProps=[
- [84,185,16,12,'bike'],[227,210,17,14,'cargo'],
- [116,93,38,15,'cart'],[108,224,24,14,'news'],
- [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[184,120,13,13,'pot']
+ [84,192,16,12,'bike'],[227,216,17,14,'cargo'],
+ [116,100,38,15,'cart'],[108,49,24,14,'news'],
+ [208,313,23,16,'cargo'],[172,367,22,14,'cart'],[184,443,13,13,'pot']
 ];
 const sideCorners=[
  [-SIDE_SPACE,201,SIDE_SPACE+12,19,'corner'],
@@ -75,10 +75,10 @@ const sideCorners=[
  [314,336,STREET_WIDTH-SIDE_SPACE-314,20,'corner']
 ];
 const baseStreetLayouts=[
- [...buildings,...streetProps,...sideCorners,[153,148,22,15,'cart']],
+ [...buildings,...streetProps,...sideCorners,[153,149,22,15,'cart']],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-   :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop),[195,394,18,14,'cargo'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,248,...prop.slice(2)]:prop),[195,405,18,14,'cargo'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
 ];
 const tailorShop=[123,250,51,45,'shop','洋裝店'];
 const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks,tailorShop])];
@@ -1337,6 +1337,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
