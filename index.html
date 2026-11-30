@@ -2,7 +2,15 @@
 <html lang="ko">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<link rel="stylesheet" href="assets/galmuri.css"><link rel="stylesheet" href="art.css"><title>나 아무 것도 몰라. 아무 것도 못하겠어!</title>
+<link rel="stylesheet" href="assets/galmuri.css"><link rel="stylesheet" href="art.css"><style>
+footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;background:none}
+#helper{min-width:88px;min-height:91px;padding:4px 0 0;font-size:13px}
+#helper .disc{width:76px;height:76px}
+#helper .disc i{width:64px;height:64px}
+#helper .disc canvas{width:48px;height:48px}
+#helper[data-state="ready"] .disc i{background:#315e51;box-shadow:inset 0 0 0 2px #ffe3a7}
+</style>
+<title>나 아무 것도 몰라. 아무 것도 못하겠어!</title>
 <meta property="og:title" content="나 아무 것도 몰라. 아무 것도 못하겠어!">
 <meta property="og:description" content="혁명단의 첫만남">
 <meta property="og:type" content="website">
@@ -48,22 +56,22 @@ const jagyeongLines=[
 ];
 const buildings=[
  [53,78,37,61,'shop','CAFÉ'],[233,78,38,65,'shop','PÂTISSERIE'],
- [51,199,34,42,'shop','洋裝店'],[251,194,24,39,'shop','商行'],
- [53,266,36,31,'shop','茶館'],[242,258,33,35,'shop','CINÉMA'],
+ [54,199,31,33,'shop','洋裝店'],[251,192,24,33,'shop','商行'],
+ [55,265,34,32,'shop','茶館'],[242,262,33,31,'shop','CINÉMA'],
  [52,336,34,45,'shop','旅館'],[251,356,28,64,'shop','商行'],
  [0,0,67,51,'shop','商行'],[252,0,68,51,'shop','商行'],
  [0,431,70,49,'shop','商行'],[249,431,71,49,'shop','商行']
 ];
 const streetProps=[
- [88,171,16,12,'bike'],[226,189,17,14,'cargo'],
- [116,93,38,15,'cart'],[148,199,24,14,'news'],
- [198,300,23,22,'cargo'],[172,365,22,14,'cart'],[128,254,20,13,'bench'],[184,120,13,13,'pot']
+ [84,185,16,12,'bike'],[227,210,17,14,'cargo'],
+ [116,93,38,15,'cart'],[111,237,25,14,'news'],
+ [208,300,23,16,'cargo'],[172,365,22,14,'cart'],[128,254,20,13,'bench'],[184,120,13,13,'pot']
 ];
 const layouts=[
  [...buildings,...streetProps],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-  :block),...streetProps]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,237,...prop.slice(2)]:prop)]
 ];
 const layoutIndex=(column,row)=>((column+row)%2+2)%2;
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -72,7 +80,8 @@ function paving(ctx,y0,y1){
  let seed=231;
  function grain(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
  for(let y=y0;y<y1;y+=12){
-  const left=y>=144&&y<240?104:113, right=y>=168&&y<264?216:209;
+  const left=y>=216&&y<270?94:y>=144&&y<240?104:113;
+  const right=y>=216&&y<270?226:y>=168&&y<264?216:209;
   rect(ctx,'#6b7183',0,y,left,12);
   rect(ctx,'#6b7183',right,y,W-right,12);
   for(let x=0;x<W;x+=14){
@@ -187,7 +196,7 @@ function drawStreetTile(p,blocks){
 paving(p,0,TILE);
 for(const [x,y,w,h] of [
  [0,149,114,45],[210,149,110,43],[0,294,114,41],[209,294,111,41],
- [8,62,39,336],[12,257,109,14],[11,307,105,14],[281,62,34,362],
+ [8,62,39,336],[12,239,109,20],[209,234,106,22],[11,307,105,14],[281,62,34,362],
  [12,61,102,15],[209,61,105,15],[9,247,104,15],[209,246,106,12],
  [12,386,102,14],[210,426,103,12]
 ]){
@@ -664,7 +673,13 @@ function startWindRide(){
  windRide={phase:'pickup',time:0,cab,route:[],routeAt:0};
  note(660,.12);
 }
-$('helper').onclick=startWindRide;
+const windButton=$('helper');
+windButton.addEventListener('pointerdown',e=>{
+ if(e.pointerType!=='touch'&&e.pointerType!=='pen')return;
+ e.preventDefault();
+ startWindRide();
+});
+windButton.onclick=startWindRide;
 function chooseOpenBikeTarget(from,heading,threat){
  const primary=threat?Math.atan2(from.y-threat.y,from.x-threat.x):heading;
  let best=-Infinity,target=null;
@@ -1243,6 +1258,8 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
 
 
 
