@@ -20,7 +20,7 @@ footer{bottom:max(20px,env(safe-area-inset-bottom));padding-inline:14px;backgrou
 <header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>자전거</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
 <footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>자전거</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
 <button id="skip" hidden>건너뛰기</button>
-<div id="cover" class="cover" hidden><div class="card"><h1 id="title">붙잡혔다!</h1><p id="summary"></p><button id="start">다시 도전</button></div></div>
+<div id="cover" class="cover" hidden><div class="card"><h1 id="title">저 빠릅니다</h1><p id="summary"></p><button id="start">다시 도전</button></div></div>
 </main>
 <script>
 'use strict';
@@ -64,10 +64,10 @@ const buildings=[
  [-SIDE_SPACE,431,70+SIDE_SPACE,49,'shop','商行'],[249,431,71+SIDE_SPACE,49,'shop','商行']
 ];
 const streetProps=[
- [84,192,16,12,'bike'],[227,216,17,14,'cargo'],
- [116,100,38,15,'cart'],[108,49,24,14,'news'],
- [208,313,23,16,'cargo'],[172,367,22,14,'cart'],[184,443,13,13,'pot'],
- [152,25,18,14,'cargo'],[-25,106,12,12,'pot'],[310,271,13,13,'pot']
+ [84,170,16,12,'bike'],[227,216,17,14,'cargo'],
+ [116,100,38,15,'cart'],[108,46,24,14,'news'],
+ [208,302,23,16,'cargo'],[172,367,22,14,'cart'],[184,427,13,13,'pot'],
+ [152,25,18,14,'cargo'],[104,325,10,10,'pot'],[-25,106,12,12,'pot'],[310,271,13,13,'pot']
 ];
 const marketCrates=[147,258,18,14,'cargo'];
 const sideCorners=[
@@ -80,7 +80,7 @@ const baseStreetLayouts=[
  [...buildings,...streetProps,marketCrates,...sideCorners,[153,149,22,15,'cart'],[138,412,15,11,'cargo']],
  [...buildings.map(block=>block[5]==='PÂTISSERIE'
   ?[block[0],block[1]+18,...block.slice(2)]
-   :block),...streetProps.map(prop=>prop[4]==="news"?[201,248,...prop.slice(2)]:prop),marketCrates,[195,405,18,14,'cargo'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
+   :block),...streetProps.map(prop=>prop[4]==="news"?[201,236,...prop.slice(2)]:prop),marketCrates,[195,405,18,14,'cargo'],[270,66,14,12,'pot'],...sideCorners.map(([x,y,w,h,type],i)=>[x,y+(i%2?14:-12),w,h,type])]
 ];
 const tailorShop=[123,250,51,45,'shop','洋裝店'];
 const streetLayouts=[...baseStreetLayouts,...baseStreetLayouts.map(blocks=>[...blocks.filter(block=>block!==marketCrates),tailorShop])];
@@ -356,7 +356,7 @@ function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
  const tick=Math.floor(t*(caught?18:pose==='run'?13:7));
  const stride=moving||caught?(tick%2===0?1:-1):0;
  const swing=pose==="run"?2*stride:stride;
- const bob=pose==='run'?tick%2*2:moving||caught?tick%2:Math.floor(t*3)%2;
+ const bob=pose==='run'?tick%2*2:moving||caught?tick%2:kind==='d'?0:Math.floor(t*3)%2;
  const ink='#28262f', skin='#e9cfc5', blush='#bc9193';
  ctx.save();
  ctx.translate(Math.round(x),Math.round(y));ctx.scale(face*scale,scale);
@@ -437,7 +437,7 @@ try{best=Number(localStorage.getItem('jigap-best'))||0}catch{}
 const fmt=x=>x.toFixed(1)+'초';
 $('best').textContent=fmt(best);
 let sprintUntil=0, sprintAgain=0, nearFor=0, kneelUntil=0, jagyeongLineIndex=0, sprintSpeech="";
-const DANGER_GAP=35, DANGER_TIMEOUT=2, KNEEL_DURATION=.1, SPRINT_GAP=128, SPRINT_DURATION=1;
+const DANGER_GAP=35, DANGER_TIMEOUT=2, KNEEL_DURATION=.3, SPRINT_GAP=128, SPRINT_DURATION=1;
 let mode='menu', elapsed=0, intro=0, windCharge=0, event=null, windRide=null, contactAfter=0;
 let h,j,d;
 let dialogue=0, openingFade=0;
@@ -700,12 +700,21 @@ function advanceDialogue(){
  else note(525,.07,.022);
 }
 canvas.addEventListener('click',advanceDialogue);
-const windBusy=()=>Boolean(windRide&&windRide.phase!=='leaving');
+const windBusy=()=>Boolean(windRide);
 function canRide(){return mode==='play'&&!windBusy()&&windCharge>=WIND_CHARGE}
 function startWindRide(){
  if(!canRide())return;
- const cab={x:h.x,y:h.y,face:h.face,side:Math.abs(h.dx)>Math.abs(h.dy)};
- const target=planStraightRide(cab);
+ const heading=h.running&&Math.hypot(h.dx??0,h.dy??0)>.05?Math.atan2(h.dy,h.dx):h.face>0?0:Math.PI;
+ const forward={x:Math.cos(heading),y:Math.sin(heading)};
+ let cab={x:h.x,y:h.y,face:h.face,side:Math.abs(forward.x)>.7};
+ for(const angle of [heading,heading+Math.PI/2,heading-Math.PI/2]){
+  const x=h.x+Math.cos(angle)*9,y=h.y+Math.sin(angle)*9;
+  if(!pass(x,y,HANGIL_CLEARANCE)||!canFollowLine(h,{x,y},HANGIL_CLEARANCE))continue;
+  const side=Math.abs(Math.cos(angle))>.7;
+  cab={x,y,side,face:side?Math.sign(Math.cos(angle)):h.face};
+  break;
+ }
+ const target=planStraightRide(cab,forward);
  windCharge=0;
  windRide={phase:'boarding',time:0,cab,target,speed:dist(cab,target)/WIND_DURATION};
  note(660,.12);
@@ -726,21 +735,6 @@ document.addEventListener('touchstart',e=>{
  }
 },{capture:true,passive:false});
 windButton.onclick=startWindRide;
-function chooseOpenBikeTarget(from,heading,threat){
- const primary=threat?Math.atan2(from.y-threat.y,from.x-threat.x):heading;
- let best=-Infinity,target=null;
- for(const angle of [heading,...Array.from({length:12},(_,i)=>primary+i*Math.PI/6)]){
-  for(const distance of [68,46,25,11]){
-   const point={x:from.x+Math.cos(angle)*distance,y:from.y+Math.sin(angle)*distance};
-   if(!pass(point.x,point.y,HANGIL_CLEARANCE)||!canFollowLine(from,point,HANGIL_CLEARANCE))continue;
-   const gain=threat?dist(threat,point)-dist(threat,from):0;
-   const score=distance*.52+gain*.9+Math.cos(angle-heading)*25;
-   if(score>best){best=score;target={...point,angle}}
-   break;
-  }
- }
- return target;
-}
 function moveBike(cab,target,speed,dt,straight=false){
  const gap=dist(cab,target);
  if(gap<.1)return;
@@ -751,10 +745,11 @@ function moveBike(cab,target,speed,dt,straight=false){
  cab.side=Math.abs(dx)>Math.abs(dy);
  if(cab.side)cab.face=Math.sign(dx);
 }
-function planStraightRide(cab){
- const away=Math.atan2(cab.y-j.y,cab.x-j.x);
+function planStraightRide(cab,forward){
+ const heading=Math.atan2(forward.y,forward.x);
  let target={x:cab.x,y:cab.y},best=-Infinity;
- for(const angle of [Math.PI/2,-Math.PI/2,0,Math.PI,away]){
+ for(const offset of [0,-.45,.45,-.9,.9,-Math.PI/2,Math.PI/2]){
+  const angle=heading+offset;
   const ux=Math.cos(angle),uy=Math.sin(angle);
   let open=0,closed=660;
   while(closed-open>3){
@@ -766,15 +761,13 @@ function planStraightRide(cab){
   for(let distance=open;distance>0;distance-=3){
    const point={x:cab.x+ux*distance,y:cab.y+uy*distance};
    if(!pass(point.x,point.y,HANGIL_CLEARANCE))continue;
-   const score=distance*.9+(dist(j,point)-dist(j,cab))*.45;
+   const forwardBias=Math.cos(offset)*32;
+   const score=distance*.9+(dist(j,point)-dist(j,cab))*.45+forwardBias;
    if(score>best){best=score;target=point}
    break;
   }
  }
  return target;
-}
-function sendCabAway(){
- windRide.phase='leaving';windRide.time=0;windRide.target=null;
 }
 function rideWind(dt){
  if(!windRide)return false;
@@ -783,20 +776,14 @@ function rideWind(dt){
  if(ride.phase==='boarding'){
   h.running=false;h.dx=h.dy=0;
   if(ride.time>=BOARDING_CUE){
-   ride.phase='riding';ride.time=0;
+   ride.phase='riding';ride.time=0;h.x=cab.x;h.y=cab.y;
    note(95,.17,.052,0,'sawtooth');note(130,.24,.045,.08,'sawtooth');note(195,.28,.028,.17,'triangle');
   }
   return true;
  }
- if(ride.phase==='leaving'){
-  if(ride.time>=2.4){windRide=null;return false}
-  if(!ride.target||dist(cab,ride.target)<2)ride.target=chooseOpenBikeTarget(cab,cab.heading??Math.PI/2,null);
-  if(ride.target)moveBike(cab,ride.target,140,dt);
-  return false;
- }
  if(ride.time>=WIND_DURATION){
   h.x=cab.x=ride.target.x;h.y=cab.y=ride.target.y;
-  sendCabAway();note(530,.095,.035);
+  windRide=null;note(530,.095,.035);
   return false;
  }
  moveBike(cab,ride.target,ride.speed,dt,true);
@@ -818,7 +805,7 @@ function end(){
  mode='over';main.dataset.phase=mode;clearInput();
  best=Math.max(best,elapsed);
  try{localStorage.setItem('jigap-best',String(best))}catch{}
- $('best').textContent=fmt(best);$('title').textContent='붙잡혔다!';
+ $('best').textContent=fmt(best);$('title').textContent='저 빠릅니다';
  $('summary').textContent='생존 '+fmt(elapsed)+' · 최고 '+fmt(best);
  $('start').textContent='다시 도전';$('cover').hidden=false;note(145,.4,.075);
 }
@@ -842,6 +829,14 @@ const DEOKHYUNG_RANGE=108, DEOKHYUNG_DANGER=49;
 function evadeJagyeong(dt){
  const separation=dist(h,d), threat=dist(j,d);
  const beforeX=d.x,beforeY=d.y;
+ if(elapsed<.85&&!windBusy()){
+  if(h.running){
+   const target={x:h.x-29,y:h.y+10};
+   if(dist(d,target)>5&&pass(target.x,target.y)&&canFollowLine(d,target))toward(d,target,122,dt);
+  }
+  d.moving=Math.hypot(d.x-beforeX,d.y-beforeY)>dt*12;
+  return;
+ }
  d.evading=threat<(d.evading?68:DEOKHYUNG_DANGER);
  if(d.evading){
   d.escort=null;
@@ -864,7 +859,7 @@ function evadeJagyeong(dt){
   else if(separation>DEOKHYUNG_RANGE)pursue(d,h,164,dt);
  }else{
   if(d.escape){d.escape=null;d.waypoint=null}
-  if(h.running||separation>DEOKHYUNG_RANGE||separation<31){
+  if(h.running||separation>DEOKHYUNG_RANGE||separation<20){
    if(!d.escort||elapsed>=d.escortAt||dist(h,d.escort)>105||dist(d,d.escort)<7){
     d.escort=null;d.escortAt=elapsed+.45;d.waypoint=null;
     for(const [ox,oy] of [[-49,12],[-43,-16],[-34,27],[-24,36],[39,17]]){
@@ -1275,10 +1270,6 @@ function draw(t){
   const cab=windRide.cab;
   drawBicycle(cab.x,cab.y,t,windRide.phase==='riding',cab.side,'h',cab.face);
  }
- if(windRide?.phase==='leaving'){
-  const cab=windRide.cab;
-  drawBicycle(cab.x,cab.y,t,true,cab.side,null,cab.face);
- }
  c.restore();
  if(mode!=='menu'){
   const lightX=(h.x-camera.x)*camera.zoom,lightY=(h.y-camera.y)*(camera.zoom*DEPTH)-9;
@@ -1327,6 +1318,8 @@ function draw(t){
   if(event?.phase==='grab'){
    const step=(event.time-event.grabStart)/.72;
    if(step%1<.86)bubble(d,['살려줘!!!','잠깐만!!!','아이고!!','형!!!'][Math.floor(step)%4]);
+  }else if(isKneeling()){
+   bubble(j,'할 줄 아는 게 하나도 없어',true);
   }else if(isSprinting()&&!arrowShown){
    bubble(j,sprintSpeech,true);
   }
@@ -1359,6 +1352,12 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
+
+
+
 
 
 
