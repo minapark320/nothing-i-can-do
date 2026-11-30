@@ -47,10 +47,10 @@ const jagyeongLines=[
  '하나도 없어 하나도 없어'
 ];
 const buildings=[
- [43,78,47,61,'shop','CAFÉ'],[233,78,46,65,'shop','PÂTISSERIE'],
- [43,199,37,42,'shop','洋裝店'],[251,194,30,39,'shop','商行'],
- [44,266,45,31,'shop','茶館'],[242,258,40,35,'shop','CINÉMA'],
- [43,336,36,45,'shop','旅館'],[251,356,35,64,'shop','商行'],
+ [53,78,37,61,'shop','CAFÉ'],[233,78,38,65,'shop','PÂTISSERIE'],
+ [51,199,34,42,'shop','洋裝店'],[251,194,24,39,'shop','商行'],
+ [53,266,36,31,'shop','茶館'],[242,258,33,35,'shop','CINÉMA'],
+ [52,336,34,45,'shop','旅館'],[251,356,28,64,'shop','商行'],
  [0,0,67,51,'shop','商行'],[252,0,68,51,'shop','商行'],
  [0,431,70,49,'shop','商行'],[249,431,71,49,'shop','商行']
 ];
@@ -187,7 +187,7 @@ function drawStreetTile(p,blocks){
 paving(p,0,TILE);
 for(const [x,y,w,h] of [
  [0,149,114,45],[210,149,110,43],[0,294,114,41],[209,294,111,41],
- [9,62,30,336],[12,257,109,14],[11,307,105,14],[288,62,27,362],
+ [8,62,39,336],[12,257,109,14],[11,307,105,14],[281,62,34,362],
  [12,61,102,15],[209,61,105,15],[9,247,104,15],[209,246,106,12],
  [12,386,102,14],[210,426,103,12]
 ]){
@@ -377,8 +377,8 @@ let best=0;
 try{best=Number(localStorage.getItem('jigap-best'))||0}catch{}
 const fmt=x=>x.toFixed(1)+'초';
 $('best').textContent=fmt(best);
-let closeTime=0, stumbleUntil=0, jagyeongLineIndex=0, stumbleSpeech="";
-const STUMBLE_LINE=.83, STUMBLE_PAUSE=.1, DANGER_GAP=35, DANGER_TIME=3;
+let sprintUntil=0, sprintAgain=0, jagyeongLineIndex=0, sprintSpeech="";
+const DANGER_GAP=35, SPRINT_GAP=128, SPRINT_DURATION=1;
 let mode='menu', elapsed=0, intro=0, windCharge=0, event=null, windRide=null, contactAfter=0;
 let h,j,d;
 let dialogue=0, openingFade=0;
@@ -451,7 +451,7 @@ function music(){
 }
 function launch(){
  resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
- closeTime=0;stumbleUntil=0;jagyeongLineIndex=0;stumbleSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
+ sprintUntil=sprintAgain=0;jagyeongLineIndex=0;sprintSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
  $('cover').hidden=true;$('skip').hidden=true;
  Object.assign(d,{x:171,y:305,face:-1});Object.assign(j,{x:190,y:288,face:-1});note(310)
  hud();
@@ -546,12 +546,13 @@ function pursue(a,target,speed,dt){
  toward(a,a.waypoint??target,speed,dt);
 }
 const NAV_STEP=8;
-function canFollowLine(from,to,clearance=7){
+function canFollowLine(from,to,clearance=7,architectureOnly=false){
  const dx=to.x-from.x,dy=to.y-from.y;
  const left=Math.floor((Math.min(from.x,to.x)-clearance)/W),right=Math.floor((Math.max(from.x,to.x)+clearance)/W);
  const top=Math.floor((Math.min(from.y,to.y)-clearance)/TILE),bottom=Math.floor((Math.max(from.y,to.y)+clearance)/TILE);
  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
-  for(const [x,y,w,h] of layouts[layoutIndex(col,row)]){
+  for(const [x,y,w,h,type] of layouts[layoutIndex(col,row)]){
+   if(architectureOnly&&type!=="shop")continue;
    const edge=clearance-.001;
    const minX=col*W+x-edge,maxX=col*W+x+w+edge;
    const minY=row*TILE+y-edge,maxY=row*TILE+y+h+edge;
@@ -563,19 +564,19 @@ function canFollowLine(from,to,clearance=7){
  }
  return true;
 }
-function closestNavCell(point,needsConnection){
+function closestNavCell(point,needsConnection,clearance=7){
  const x=Math.round(point.x/NAV_STEP),y=Math.round(point.y/NAV_STEP);
  let cell=null,best=Infinity;
  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
   const node={x:(x+dx)*NAV_STEP,y:(y+dy)*NAV_STEP};
   const gap=dist(point,node);
-  if(gap>=best||!pass(node.x,node.y)||needsConnection&&!canFollowLine(point,node))continue;
+  if(gap>=best||!pass(node.x,node.y,clearance)||needsConnection&&!canFollowLine(point,node,clearance))continue;
   cell=node;best=gap;
  }
  return cell;
 }
-function findChaseRoute(from,target){
- const start=closestNavCell(from,true),goal=closestNavCell(target,false);
+function findChaseRoute(from,target,clearance=7){
+ const start=closestNavCell(from,true,clearance),goal=closestNavCell(target,false,clearance);
  if(!start||!goal)return [];
  const key=node=>node.x+','+node.y;
  const pending=[{...start,cost:0,score:dist(start,goal),parent:null}];
@@ -591,7 +592,7 @@ function findChaseRoute(from,target){
   for(const [x,y] of [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]){
    const node={x:current.x+x*NAV_STEP,y:current.y+y*NAV_STEP};
    const k=key(node),cost=current.cost+(x&&y?Math.SQRT2:1)*NAV_STEP;
-   if(cost>=(costs.get(k)??Infinity)||!canFollowLine(current,node))continue;
+   if(cost>=(costs.get(k)??Infinity)||!canFollowLine(current,node,clearance))continue;
    costs.set(k,cost);
    pending.push({...node,cost,score:cost+dist(node,goal),parent:current});
   }
@@ -640,44 +641,122 @@ function advanceDialogue(){
  else note(525,.07,.022);
 }
 canvas.addEventListener('click',advanceDialogue);
-function canRide(){return mode==='play'&&!windRide&&windCharge>=WIND_CHARGE}
+const windBusy=()=>windRide?.phase==='pickup'||windRide?.phase==='riding';
+function canRide(){return mode==='play'&&!windBusy()&&windCharge>=WIND_CHARGE}
+function nearestStreetCab(time){
+ let best=null,gap=Infinity;
+ const x0=Math.floor(h.x/W)*W,y0=Math.floor(h.y/TILE)*TILE;
+ for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+  const ox=x0+dx*W,oy=y0+dy*TILE, cab=cabState(cabClock(oy,time,ox));
+  if(!cab||cab.aboard)continue;
+  const x=ox+cab.x,y=oy+cab.y;
+  if(!pass(x,y,HANGIL_CLEARANCE))continue;
+  const distance=dist(h,{x,y});
+  if(distance<gap){gap=distance;best={x,y,ox,oy,side:cab.side,face:cab.side?-1:1}}
+ }
+ return best;
+}
 function startWindRide(){
  if(!canRide())return;
- windCharge=0;closeTime=0;
- windRide={time:0,target:null,heading:Math.atan2(h.y-j.y,h.x-j.x)};
- note(660,.12);note(910,.11,.04,.085);
+ const cab=nearestStreetCab(performance.now()/1000);
+ if(!cab)return;
+ windCharge=0;
+ windRide={phase:'pickup',time:0,cab,route:[],routeAt:0};
+ note(660,.12);
 }
 $('helper').onclick=startWindRide;
-function chooseRideTarget(){
- const away=Math.atan2(h.y-j.y,h.x-j.x);
+function chooseOpenBikeTarget(from,heading,threat){
+ const primary=threat?Math.atan2(from.y-threat.y,from.x-threat.x):heading;
  let best=-Infinity,target=null;
- for(const angle of [windRide.heading,...Array.from({length:12},(_,i)=>away+i*Math.PI/6)]){
+ for(const angle of [heading,...Array.from({length:12},(_,i)=>primary+i*Math.PI/6)]){
   for(const distance of [68,46,25,11]){
-   const point={x:h.x+Math.cos(angle)*distance,y:h.y+Math.sin(angle)*distance};
-   if(!pass(point.x,point.y,HANGIL_CLEARANCE)||!canFollowLine(h,point,HANGIL_CLEARANCE))continue;
-   const gain=dist(j,point)-dist(j,h);
-   const score=distance*.52+gain*.9+Math.cos(angle-windRide.heading)*25;
+   const point={x:from.x+Math.cos(angle)*distance,y:from.y+Math.sin(angle)*distance};
+   if(!pass(point.x,point.y,HANGIL_CLEARANCE)||!canFollowLine(from,point,HANGIL_CLEARANCE))continue;
+   const gain=threat?dist(threat,point)-dist(threat,from):0;
+   const score=distance*.52+gain*.9+Math.cos(angle-heading)*25;
    if(score>best){best=score;target={...point,angle}}
    break;
   }
  }
  return target;
 }
+function moveBike(cab,target,speed,dt,straight=false){
+ const gap=dist(cab,target);
+ if(gap<.1)return;
+ const part=Math.min(1,speed*dt/gap);
+ const dx=(target.x-cab.x)*part,dy=(target.y-cab.y)*part;
+ if(!straight&&!pass(cab.x+dx,cab.y+dy,HANGIL_CLEARANCE))return;
+ cab.x+=dx;cab.y+=dy;cab.heading=Math.atan2(dy,dx);
+ cab.side=Math.abs(dx)>Math.abs(dy);
+ if(cab.side)cab.face=Math.sign(dx);
+}
+function planStraightRide(cab){
+ const away=Math.atan2(cab.y-j.y,cab.x-j.x);
+ let target={x:cab.x,y:cab.y},best=-Infinity;
+ for(const angle of [Math.PI/2,-Math.PI/2,0,Math.PI,away]){
+  const ux=Math.cos(angle),uy=Math.sin(angle);
+  let open=0,closed=660;
+  while(closed-open>3){
+   const distance=(open+closed)/2;
+   const point={x:cab.x+ux*distance,y:cab.y+uy*distance};
+   if(canFollowLine(cab,point,HANGIL_CLEARANCE,true))open=distance;
+   else closed=distance;
+  }
+  for(let distance=open;distance>0;distance-=3){
+   const point={x:cab.x+ux*distance,y:cab.y+uy*distance};
+   if(!pass(point.x,point.y,HANGIL_CLEARANCE))continue;
+   const score=distance*.9+(dist(j,point)-dist(j,cab))*.45;
+   if(score>best){best=score;target=point}
+   break;
+  }
+ }
+ return target;
+}
+function sendCabAway(){
+ windRide.phase='leaving';windRide.time=0;windRide.target=null;
+}
+function approachHangil(ride,dt){
+ const cab=ride.cab;
+ if(canFollowLine(cab,h,HANGIL_CLEARANCE)){
+  moveBike(cab,h,246,dt);
+ }else{
+  if(elapsed>=ride.routeAt&&(!ride.route.length||!ride.goal||dist(h,ride.goal)>27)){
+   ride.route=findChaseRoute(cab,h,HANGIL_CLEARANCE);
+   ride.goal={x:h.x,y:h.y};ride.routeAt=elapsed+.24;
+  }
+  while(ride.route.length&&dist(cab,ride.route[0])<.2)ride.route.shift();
+  if(ride.route.length)moveBike(cab,ride.route[0],246,dt);
+ }
+ if(dist(cab,h)<=7&&canFollowLine(cab,h,HANGIL_CLEARANCE)){
+  h.x=cab.x;h.y=cab.y;
+  ride.phase='riding';ride.time=0;ride.target=planStraightRide(cab);
+  ride.speed=dist(cab,ride.target)/WIND_DURATION;
+  note(910,.11,.045);return true;
+ }
+ if(ride.time>=5){windCharge=WIND_CHARGE;sendCabAway()}
+ return false;
+}
 function rideWind(dt){
  if(!windRide)return false;
- windRide.time+=dt;
- if(windRide.time>=WIND_DURATION){
-  windRide=null;note(530,.095,.035);
+ const ride=windRide,cab=ride.cab;
+ ride.time+=dt;
+ if(ride.phase==='pickup')return approachHangil(ride,dt);
+ if(ride.phase==='leaving'){
+  if(ride.time>=2.4){windRide=null;return false}
+  if(!ride.target||dist(cab,ride.target)<2)ride.target=chooseOpenBikeTarget(cab,cab.heading??Math.PI/2,null);
+  if(ride.target)moveBike(cab,ride.target,140,dt);
   return false;
  }
- let target=windRide.target;
- if(!target||dist(h,target)<3)windRide.target=target=chooseRideTarget();
- if(target){
-  windRide.heading=target.angle;
-  const length=dist(h,target),ratio=Math.min(218,length/dt)/length;
-  moveHangil((target.x-h.x)*ratio,(target.y-h.y)*ratio,dt);
-  if(!h.running)windRide.target=null;
+ if(ride.time>=WIND_DURATION){
+  h.x=cab.x=ride.target.x;h.y=cab.y=ride.target.y;
+  sendCabAway();note(530,.095,.035);
+  return false;
  }
+ moveBike(cab,ride.target,ride.speed,dt,true);
+ h.dx=(cab.x-h.x)/(218*dt);h.dy=(cab.y-h.y)/(218*dt);
+ h.running=Math.hypot(h.dx,h.dy)>.05;
+ h.x=cab.x;h.y=cab.y;
+ if(cab.side)h.face=cab.face;
  return true;
 }
 const moveKeys=['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s'];
@@ -698,14 +777,14 @@ function end(){
 }
 let nearBeat=0;
 const overlapsDeokhyung=()=>Math.abs(j.x-d.x)<7&&Math.abs(j.y-d.y)<6;
-const isStumbling=()=>elapsed>=stumbleUntil-STUMBLE_PAUSE&&elapsed<stumbleUntil;
+const isSprinting=()=>elapsed<sprintUntil;
 function startGrab(){
  event.phase='grab';event.grabStart=event.time;
  j.face=d.x<j.x?-1:1;
  note(190,.13,.05);
 }
 function grabNearby(){
- if(event||isStumbling()||elapsed<contactAfter||!overlapsDeokhyung())return false;
+ if(event||elapsed<contactAfter||!overlapsDeokhyung())return false;
  event={time:0};
  startGrab();
  return true;
@@ -780,10 +859,8 @@ function update(dt){
   return;
  }
  if(mode!=='play')return;
- const wasStumbling=isStumbling();
  elapsed+=dt;
- if(!wasStumbling&&isStumbling())note(116,.11,.055);
- if(!windRide){
+ if(!windBusy()){
   const previous=windCharge;
   windCharge=Math.min(WIND_CHARGE,windCharge+dt);
   if(previous<WIND_CHARGE&&windCharge===WIND_CHARGE){note(780);note(1170,.16,.045,.09)}
@@ -796,21 +873,18 @@ function update(dt){
  if(!riding)moveHangil(x/mag*stride,y/mag*stride,dt);
  if(elapsed<HEAD_START){evadeJagyeong(dt);return}
  const speed=chaseSpeed(elapsed);
- const catchup=clamp((dist(h,j)-66)*1.15,0,60);
- const danger=!riding&&!event&&elapsed>=stumbleUntil&&dist(h,j)<DANGER_GAP;
- closeTime=danger?closeTime+dt:0;
- if(closeTime>=DANGER_TIME){
-  closeTime=0;
-  stumbleSpeech=jagyeongLines[jagyeongLineIndex];
+ if(!event&&elapsed>=sprintAgain&&dist(h,j)>=SPRINT_GAP){
+  sprintUntil=elapsed+SPRINT_DURATION;sprintAgain=sprintUntil+2;
+  sprintSpeech=jagyeongLines[jagyeongLineIndex];
   jagyeongLineIndex=(jagyeongLineIndex+1)%jagyeongLines.length;
-  stumbleUntil=elapsed+Math.max(STUMBLE_LINE,stumbleSpeech.length*.065)+STUMBLE_PAUSE;
-  j.waypoint=null;note(250,.14,.05);
+  note(250,.14,.05);
  }
+ const followSpeed=isSprinting()?Math.max(210,speed+58):speed;
  if(!updateDistraction(dt)){
   const lead=Math.min(13,elapsed*.85), prediction={x:h.x+x/mag*lead,y:h.y+y/mag*lead};
-  if(!isStumbling())chaseHangil(pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,speed+catchup,dt);
+  chaseHangil(pass(prediction.x,prediction.y)&&dist(h,j)>30?prediction:h,followSpeed,dt);
   evadeJagyeong(dt);
-  if(isStumbling()||grabNearby())return;
+  if(grabNearby())return;
   const gap=dist(h,j);
   if(gap<39&&elapsed>=nearBeat){note(110,.13,.036);nearBeat=elapsed+.5}
   if(!riding&&gap<9)end();
@@ -822,18 +896,22 @@ function ability(id,progress,state,label){
  button.dataset.state=state;button.disabled=state!=='ready';button.setAttribute('aria-label',label);
 }
 function hud(){
- const active=Boolean(windRide), left=active?Math.max(0,WIND_DURATION-windRide.time):0;
+ const active=windBusy(), riding=windRide?.phase==='riding';
+ const left=riding?Math.max(0,WIND_DURATION-windRide.time):0;
  const charge=Math.floor(windCharge/WIND_CHARGE*100);
  const state=active?'active':canRide()?'ready':'charging';
- const text=active?left.toFixed(1)+'초':state==='ready'?'사용 가능':charge+'%';
+ const text=riding?left.toFixed(1)+'초':active?'오는 중':state==='ready'?'사용 가능':charge+'%';
  $('time').textContent=fmt(elapsed);$('status').textContent=text;
  ability('helper',active?left/WIND_DURATION:windCharge/WIND_CHARGE,state,'바람 '+text);
- $('helper').querySelector('i').dataset.left=active?left.toFixed(1):'';
+ $('helper').querySelector('i').dataset.left=riding?left.toFixed(1):'';
 }
 function bubble(a,text,accent=false,lineLimit=74){
  const x=(a.x-camera.x)*camera.zoom;
  const y=(a.y-camera.y)*camera.zoom*DEPTH;
  if(x<0||x>W||y<0||y>H)return;
+ bubbleAt(x,y,text,accent,lineLimit);
+}
+function bubbleAt(x,y,text,accent=false,lineLimit=74){
  c.font='10px Galmuri11, monospace';
  const parts=[];
  let line='';
@@ -872,7 +950,7 @@ function streetPerson(x,y,look,t,face=1,step=0,view="side"){
   maid:['#453647','#f0dccc','#e5d6bc'],
   lady:['#242432','#8c6a8a','#242432'],
   guest:['#52536a','#92748a',null],
-  cinema:['#161623','#55566e',null],
+  cinema:['#242433','#79788b',null],
   tailor:['#6a3f58','#d5a49b','#302738'],
   passenger:['#773c59','#dca8a4','#453247']
  })[look];
@@ -946,9 +1024,10 @@ function cabState(time){
  const side=Math.abs(xx-x)>Math.abs(yy-y);
  return {t,x:x+(xx-x)*progress,y:y+(yy-y)*progress,moving,side,aboard:t>=7.15&&t<10.05};
 }
-const cabClock=(tile,time)=>time+(Math.abs(tile/TILE)%5)*3.35;
-function pedicab(tile,time){
- const ride=cabState(cabClock(tile,time));
+const cabClock=(tile,time,originX=0)=>time+(Math.abs(tile/TILE)%5)*3.35+(Math.abs(originX/W)%5)*4.1;
+function pedicab(tile,time,originX=0){
+ if(windRide?.cab.ox===originX&&windRide.cab.oy===tile)return;
+ const ride=cabState(cabClock(tile,time,originX));
  if(!ride)return;
  const {x,y,t,moving,side,aboard}=ride, foot=tile+y;
  if(t>=5.1&&t<7.15){
@@ -991,7 +1070,8 @@ function drawBicycle(x,foot,time,moving,side,rider,face){
 const cabLines=["바람입니다.","타세요!"];
 let cabNotices=new Map(), cabLineIndex=0;
 function cabCallout(ox,oy,time,visible){
- const cab=cabState(cabClock(oy,time));
+ if(windRide?.cab.ox===ox&&windRide.cab.oy===oy)return;
+ const cab=cabState(cabClock(oy,time,ox));
  if(!cab)return;
  const actor={x:ox+cab.x,y:oy+cab.y-5};
  const sx=(actor.x-camera.x)*camera.zoom,sy=(actor.y-camera.y)*camera.zoom*DEPTH;
@@ -1006,12 +1086,12 @@ function cabCallout(ox,oy,time,visible){
 }
 function streetLife(tile,t,originX=0){
  for(const route of streetRoutes)patrolPerson(route,t,tile);
- pedicab(tile,t);
- const clock=(t+Math.abs(tile/TILE)*2.7+Math.abs(originX/W)*1.6)%13;
- if(clock<3.8){
-  const crossing=clock>=.8;
-  const x=crossing?280+(clock-.8)*17:280;
-  const y=tile+(crossing?305:292+clock*16.25);
+ pedicab(tile,t,originX);
+ const clock=(t+Math.abs(tile/TILE)*2.7+Math.abs(originX/W)*1.6)%10;
+ if(clock<5){
+  const crossing=clock>=1;
+  const x=crossing?259+(clock-1)*18:259;
+  const y=tile+(crossing?306:293+clock*13);
   streetPerson(x,y,'cinema',t,1,1,crossing?'side':'front');
  }
  const near=Math.hypot(h.x-originX-58,h.y-(tile+237))<87;
@@ -1040,6 +1120,8 @@ function drawPursuerArrow(){
  c.textAlign='center';c.textBaseline='top';c.font='10px Galmuri11, monospace';
  c.lineWidth=2;c.strokeStyle='#282131';c.strokeText('자경',ax,ay+9);
  c.fillStyle='#f7cd9d';c.fillText('자경',ax,ay+9);c.textAlign='start';
+ if(isSprinting()&&!event)bubbleAt(ax,ay<110?ay+83:ay,sprintSpeech,true);
+ return true;
 }
 function draw(t){
  c.setTransform(canvas.width/W,0,0,canvas.height/H,0,0);
@@ -1064,17 +1146,22 @@ function draw(t){
  }
  
 
- const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(d.evading?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?(isStumbling()?'sit':'run'):'idle']];
+ const actors=[[h,'h',mode==='play'&&h.running?(Math.hypot(h.dx,h.dy)<.65?'walk':'run'):'idle'],[d,'d',event?.phase==='grab'?'grab':mode==='play'?(event?.phase==='approach'?'run':d.moving?(d.evading?'run':'walk'):'idle'):'idle'],[j,'j',mode==='play'&&!event&&elapsed>=HEAD_START?'run':'idle']];
  if(mode==='intro'&&dialogue===0)actors.pop();
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
  for(const [a,kind,pose] of actors){
-  if(kind==='h'&&windRide){
-   drawBicycle(h.x,h.y,t,h.running,Math.abs(h.dx)>Math.abs(h.dy),'h',h.face);
+  if(kind==='h'&&windRide?.phase==='riding'){
+   const cab=windRide.cab;
+   drawBicycle(cab.x,cab.y,t,h.running,cab.side,'h',cab.face);
    continue;
   }
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
   sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
+ }
+ if(windRide&&windRide.phase!=='riding'){
+  const cab=windRide.cab;
+  drawBicycle(cab.x,cab.y,t,true,cab.side,null,cab.face);
  }
  c.restore();
  if(mode!=='menu'){
@@ -1085,14 +1172,15 @@ function draw(t){
   light.addColorStop(1,'#111d3bbd');
   c.fillStyle=light;c.fillRect(0,0,W,H);
  }
- if(mode==='play'&&!windRide&&elapsed>=HEAD_START&&!event&&!isStumbling()&&dist(h,j)<42){
+ if(mode==='play'&&windRide?.phase!=="riding"&&elapsed>=HEAD_START&&!event&&dist(h,j)<42){
   c.strokeStyle='rgba(191,61,45,'+((42-dist(h,j))/45)+')';c.lineWidth=14;c.strokeRect(4,4,W-8,H-8);
  }
+ let arrowShown=false;
  if(mode==='play'){
   const visible=new Map();
   for(let y=Math.floor(top/TILE)*TILE;y<bottom;y+=TILE)
    for(let x=Math.floor(left/W)*W;x<right;x+=W)cabCallout(x,y,t,visible);
-  cabNotices=visible;drawPursuerArrow();
+  cabNotices=visible;arrowShown=drawPursuerArrow();
  }
  if(mode==='intro'){
   const line=lines[dialogue];
@@ -1120,14 +1208,14 @@ function draw(t){
    c.fillStyle='#ffe8b7';c.fillText('START!!!',160,219);c.textAlign='start';
   }
  }else if(mode==='play'){
-  if(windRide&&windRide.time<.7)bubble(h,'타세요!',true);
+  if(windRide?.phase==='riding'&&windRide.time<.7)bubble(h,'타세요!',true);
   else if(event?.phase==='grab'){
    const step=(event.time-event.grabStart)/.72;
    if(step%1<.86)bubble(d,['살려줘!!!','잠깐만!!!','아이고!!','형!!!'][Math.floor(step)%4]);
-  }else if(elapsed<stumbleUntil){
-   if(!isStumbling()&&stumbleSpeech)bubble(j,stumbleSpeech);
+  }else if(isSprinting()&&!arrowShown){
+   bubble(j,sprintSpeech,true);
   }
-  else if(!windRide&&elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
+  else if(windRide?.phase!=="riding"&&elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
  }
  if(mode==='intro'&&openingFade<OPENING_FADE){
   const progress=openingFade/OPENING_FADE;
@@ -1155,6 +1243,9 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
 
 
 
