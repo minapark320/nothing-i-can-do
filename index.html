@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="assets/galmuri.css"><link rel="stylesheet" href="art.css"><title>나 아무 것도 몰라. 아무 것도 못하겠어!</title>
 <meta property="og:title" content="나 아무 것도 몰라. 아무 것도 못하겠어!">
-<meta property="og:description" content="상하이 밤거리에서 펼쳐지는 한길이와 덕형이의 추격전.">
+<meta property="og:description" content="혁명단의 첫만남">
 <meta property="og:type" content="website">
 
 <main data-phase="intro" style="background:#000">
@@ -47,23 +47,23 @@ const jagyeongLines=[
  '하나도 없어 하나도 없어'
 ];
 const buildings=[
- [0,76,90,63,'shop','CAFÉ'],[233,78,87,89,'shop','PÂTISSERIE'],
- [0,193,72,44,'shop','洋裝店'],[251,193,69,54,'shop','商行'],
+ [0,76,90,63,'shop','CAFÉ'],[233,78,87,65,'shop','PÂTISSERIE'],
+ [0,199,72,42,'shop','洋裝店'],[251,193,69,54,'shop','商行'],
  [0,247,89,46,'shop','茶館'],[242,247,78,46,'shop','CINÉMA'],
- [0,317,71,58,'shop','旅館'],[251,356,69,72,'shop','商行'],
+ [0,336,71,45,'shop','旅館'],[251,356,69,72,'shop','商行'],
  [0,0,67,65,'shop','商行'],[252,0,68,65,'shop','商行'],
  [0,431,70,49,'shop','商行'],[249,431,71,49,'shop','商行']
 ];
 const streetProps=[
- [64,169,18,19,'cargo'],[87,177,19,12,'bike'],[226,189,17,14,'cargo'],[81,365,16,12,'cargo']
+ [65,157,18,15,'cargo'],[88,173,16,12,'bike'],[226,189,17,14,'cargo'],[81,365,16,12,'cargo']
 ];
 const layouts=[
  [...buildings,...streetProps,[141,88,29,17,'cart'],[108,37,24,12,'cargo'],
-  [110,220,23,17,'news'],[129,195,22,14,'bench'],[203,52,27,16,'news'],
-  [198,300,24,15,'bench'],[166,365,22,15,'cart'],[163,407,13,13,'pot']],
+  [110,220,23,17,'news'],[155,149,20,14,'bench'],[129,195,22,14,'bench'],[203,52,27,16,'news'],
+  [197,298,23,24,'cargo'],[166,365,22,15,'cart'],[163,407,13,13,'pot']],
  [...buildings,...streetProps,[116,100,28,16,'cart'],[151,46,23,13,'cargo'],
-  [132,230,23,17,'news'],[117,196,25,14,'bench'],[200,96,28,16,'news'],
-  [208,298,20,16,'cargo'],[176,376,24,15,'cart'],[156,411,13,13,'pot']]
+  [132,230,23,17,'news'],[150,170,23,17,'cargo'],[117,196,25,14,'bench'],[200,96,28,16,'news'],
+  [205,306,21,25,'cargo'],[176,376,24,15,'cart'],[156,411,13,13,'pot']]
 ];
 const layoutIndex=(column,row)=>((column+row)%2+2)%2;
 function rect(ctx,color,x,y,w,h){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
@@ -185,7 +185,7 @@ function storefront(ctx,x,y,w,h,sign){
 }
 function drawStreetTile(p,blocks){
 paving(p,0,TILE);
-for(const [x,y,w,h] of [[210,169,110,22],[0,294,114,22],[209,294,111,22]]){
+for(const [x,y,w,h] of [[0,149,114,45],[210,149,110,43],[0,294,114,41],[209,294,111,41]]){
  rect(p,'#394861',x,y,w,h);
  rect(p,'#777684',x,y,w,1);rect(p,'#777684',x,y+h-1,w,1);
  for(let i=0;i<w-5;i+=17){
@@ -287,7 +287,7 @@ const costumes={
  j:{hat:'#322b35',shine:'#504657',shirt:'#e6ded1',vest:'#665045',edge:'#a38b72',scarf:'#665045',cuff:'#f3e9d9'}
 };
 function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
- const driver=kind==='driver';
+ const driver=kind==='driver', kneeling=pose==='sit';
  const kit=costumes[driver?'h':kind], moving=pose==='run'||pose==='walk'||pose==='pedal', caught=pose==='grab';
  const tick=Math.floor(t*(caught?18:pose==='run'?13:7));
  const stride=moving||caught?(tick%2===0?1:-1):0;
@@ -298,14 +298,20 @@ function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
  ctx.translate(Math.round(x),Math.round(y));ctx.scale(face*scale,scale);
  const px=(color,xx,yy,w,h)=>rect(ctx,color,xx,yy,w,h);
  px('#57494a44',-9,0,19,3);px('#57494a44',-6,-1,13,5);
- ctx.translate(caught?stride:0,pose==="sit"?-bob+9:-bob);
- if(pose==="sit")ctx.rotate(-.23);
+ ctx.translate(caught?stride:0,kneeling?8:-bob);
+ 
  if(driver)ctx.rotate(.09);
- px(ink,-8,-11,16,9);
- for(const [leg,lift] of [[-7,swing],[2,-swing]]){
-  px(ink,leg-1,-7+lift,7,8);
-  px('#55535b',leg,-7+lift,5,4);
-  px('#272733',leg-1,-2+lift,7,3);
+ if(kneeling){
+  px(ink,-9,-14,19,6);px('#575260',-7,-14,15,5);
+  px(ink,-9,-11,7,3);px('#655d67',3,-12,7,3);
+  px('#292632',-11,-10,8,2);px('#292632',4,-10,7,2);
+ }else{
+  px(ink,-8,-11,16,9);
+  for(const [leg,lift] of [[-7,swing],[2,-swing]]){
+   px(ink,leg-1,-7+lift,7,8);
+   px('#55535b',leg,-7+lift,5,4);
+   px('#272733',leg-1,-2+lift,7,3);
+  }
  }
  px(ink,-11,-19,22,9);px(ink,-9,-22,18,13);
  px(kit.shirt,-9,-18,18,7);px(kit.cuff,-9,-13-swing,3,3);px(kit.cuff,7,-13+swing,3,3);
@@ -466,19 +472,39 @@ function pass(x,y){
  return !(localY>TILE-7&&hits(column,row+1,localX,localY-TILE));
 }
 function move(a,x,y,dt){
- const xx=a.x+x*dt, yy=a.y+y*dt;
- if(Math.abs(x)>Math.abs(y)*.2)a.face=Math.sign(x);
+ const previousX=a.x,xx=a.x+x*dt,yy=a.y+y*dt;
  if(pass(xx,a.y))a.x=xx;
  if(pass(a.x,yy))a.y=yy;
+ if(Math.abs(a.x-previousX)>Math.abs(y*dt)*.25+.04)a.face=Math.sign(a.x-previousX);
+}
+function moveHangil(x,y,dt){
+ const beforeX=h.x,beforeY=h.y;
+ move(h,x,y,dt);
+ if(h.x===beforeX&&h.y===beforeY&&(x||y)){
+  const length=Math.hypot(x,y);
+  const dx=x/length,dy=y/length;
+  for(const offset of [1,-1,2,-2,3,-3,4,-4]){
+   const sideX=-dy*offset,sideY=dx*offset;
+   if(!pass(h.x+sideX,h.y+sideY)||!pass(h.x+sideX+dx*length*dt,h.y+sideY+dy*length*dt))continue;
+   const slide=Math.min(1,length*dt/Math.abs(offset));
+   move(h,sideX*slide,sideY*slide,1);
+   break;
+  }
+ }
+ const dx=h.x-beforeX,dy=h.y-beforeY;
+ const travelled=Math.hypot(dx,dy),pace=Math.max(dt*151,travelled);
+ h.running=travelled>dt*12;
+ h.dx=pace?dx/pace:0;
+ h.dy=pace?dy/pace:0;
 }
 function toward(a,target,speed,dt){
  const dx=target.x-a.x,dy=target.y-a.y,len=Math.hypot(dx,dy);
  if(len<1)return;
  const angle=Math.atan2(dy,dx);
  const stride=Math.min(speed*dt,len);
- for(const offset of [0,.75,-.75,1.5,-1.5,2.25,-2.25,3.14]){
+ for(const offset of [0,.65,-.65,1.2,-1.2,1.52,-1.52]){
   const x=Math.cos(angle+offset),y=Math.sin(angle+offset);
-  if(pass(a.x+x*stride,a.y+y*stride)){
+  if(pass(a.x+x*stride,a.y+y*stride)&&Math.hypot(dx-x*stride,dy-y*stride)<len){
    move(a,x*stride,y*stride,1);return;
   }
  }
@@ -492,16 +518,19 @@ function pursue(a,target,speed,dt){
   }
   return false;
  };
- if(!blocked(a,target)){a.waypoint=null;toward(a,target,speed,dt);return}
- if(!a.waypoint||dist(a,a.waypoint)<5||blocked(a,a.waypoint)){
+ if(!blocked(a,target)){a.waypoint=null;a.routeAt=0;a.lastTurn=null;toward(a,target,speed,dt);return}
+ if(a.waypoint&&(dist(a,a.waypoint)<3||blocked(a,a.waypoint))){
+  a.lastTurn=a.waypoint;a.waypoint=null;a.routeAt=0;
+ }
+ if(!a.waypoint&&elapsed>=(a.routeAt??0)){
   let score=Infinity;
-  a.waypoint=null;
+  a.routeAt=elapsed+.24;
   for(const offset of [-1,0,1])for(const side of [-1,0,1])for(const [localX,localY,w,h] of layouts[layoutIndex(Math.floor(a.x/W)+side,Math.floor(a.y/TILE)+offset)]){
    const x=(Math.floor(a.x/W)+side)*W+localX;
    const y=(Math.floor(a.y/TILE)+offset)*TILE+localY;
    for(const corner of [{x:x-9,y:y-9},{x:x+w+9,y:y-9},{x:x-9,y:y+h+9},{x:x+w+9,y:y+h+9}]){
     const gap=dist(a,corner);
-    if(gap<6||!pass(corner.x,corner.y)||blocked(a,corner))continue;
+    if(gap<5||a.lastTurn&&dist(a.lastTurn,corner)<3||!pass(corner.x,corner.y)||blocked(a,corner))continue;
     const cost=gap+dist(corner,target)*(blocked(corner,target)?1.55:1);
     if(cost<score){score=cost;a.waypoint=corner}
    }
@@ -648,7 +677,7 @@ function update(dt){
  const x=input.x+held('d','arrowright')-held('a','arrowleft');
  const y=input.y+held('s','arrowdown')-held('w','arrowup');
  const mag=Math.max(1,Math.hypot(x,y)), stride=151;
- h.running=Math.hypot(x,y)>.08;h.dx=x/mag;h.dy=y/mag;move(h,x/mag*stride,y/mag*stride,dt);
+ moveHangil(x/mag*stride,y/mag*stride,dt);
  if(elapsed<HEAD_START){evadeJagyeong(dt);return}
  const speed=119+Math.min(53,elapsed*1.12);
  const catchup=clamp((dist(h,j)-66)*1.15,0,60);
@@ -1001,6 +1030,9 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
+
+
 
 
 
