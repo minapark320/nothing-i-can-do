@@ -9,8 +9,8 @@
 
 <main data-phase="intro" style="background:#000">
 <canvas id="field" width="320" height="490" aria-label="상하이 골목 추격전"></canvas>
-<header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>최고의 조력자</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
-<footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>최고의 조력자</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
+<header><div><small>생존 시간</small><strong id="time">0.0초</strong></div><div><small>최고 기록</small><strong id="best">0.0초</strong></div><div><small>바람</small><strong id="status">0%</strong></div><button id="sound" aria-label="소리 끄기">♪ 켬</button></header>
+<footer><button id="helper" class="ability" disabled><span class="disc"><i><canvas id="portrait" width="32" height="32"></canvas></i></span>바람</button><div id="stick" aria-label="이동 조이스틱"><span></span></div></footer>
 <button id="skip" hidden>건너뛰기</button>
 <div id="cover" class="cover" hidden><div class="card"><h1 id="title">붙잡혔다!</h1><p id="summary"></p><button id="start">다시 도전</button></div></div>
 </main>
@@ -21,7 +21,7 @@ const main=document.querySelector("main"); const canvas=$('field'), c=canvas.get
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const OPENING_FADE=.55, START_DURATION=.48, SPRITE_SCALE=.43, ZOOM=1.52, INTRO_ZOOM=1.94, DEPTH=.85, TILE=480, WALKBY_GRAB=.5, WALKBY_COOLDOWN=3;
-const HELPER_CHARGE=20, HELPER_DURATION=2.5, HEAD_START=.5;
+const WIND_CHARGE=15, WIND_DURATION=3, HEAD_START=.5;
 const lines=[
  ['d','뭐야, 텅 비었잖아.'],['j','저기요, 그거 제 건데요.'],
  ['d','조선 분이셨습니까?'],['h','죄송합니다. 너무 한가하고…'],
@@ -292,7 +292,7 @@ const costumes={
  j:{hat:'#322b35',shine:'#504657',shirt:'#e6ded1',vest:'#665045',edge:'#a38b72',scarf:'#665045',cuff:'#f3e9d9'}
 };
 function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
- const driver=kind==='driver', kneeling=pose==='sit';
+ const driver=kind==='driver', kneeling=pose==='sit'||pose==='ride';
  const kit=costumes[driver?'h':kind], moving=pose==='run'||pose==='walk'||pose==='pedal', caught=pose==='grab';
  const tick=Math.floor(t*(caught?18:pose==='run'?13:7));
  const stride=moving||caught?(tick%2===0?1:-1):0;
@@ -303,7 +303,7 @@ function sprite(ctx,x,y,kind,t=0,pose='idle',face=1,scale=1,lookFace=0){
  ctx.translate(Math.round(x),Math.round(y));ctx.scale(face*scale,scale);
  const px=(color,xx,yy,w,h)=>rect(ctx,color,xx,yy,w,h);
  px('#57494a44',-9,0,19,3);px('#57494a44',-6,-1,13,5);
- ctx.translate(caught?stride:0,kneeling?8:-bob);
+ ctx.translate(caught?stride:0,pose==='ride'?5:kneeling?8:-bob);
  
  if(driver)ctx.rotate(.09);
  if(kneeling){
@@ -372,14 +372,14 @@ function headshot(ctx,kind,x,y,size){
  sprite(ctx,x+size/2,y+41*unit,kind,0,'idle',1,unit);
  ctx.restore();
 }
-headshot($('portrait').getContext('2d'),'d',0,0,32);
+headshot($('portrait').getContext('2d'),'driver',0,0,32);
 let best=0;
 try{best=Number(localStorage.getItem('jigap-best'))||0}catch{}
 const fmt=x=>x.toFixed(1)+'초';
 $('best').textContent=fmt(best);
 let closeTime=0, stumbleUntil=0, jagyeongLineIndex=0, stumbleSpeech="";
 const STUMBLE_LINE=.83, STUMBLE_PAUSE=.1, DANGER_GAP=35, DANGER_TIME=3;
-let mode='menu', elapsed=0, intro=0, helperCharge=0, event=null, contactAfter=0;
+let mode='menu', elapsed=0, intro=0, windCharge=0, event=null, windRide=null, contactAfter=0;
 let h,j,d;
 let dialogue=0, openingFade=0;
 const camera={x:0,y:0,zoom:ZOOM};
@@ -450,7 +450,7 @@ function music(){
  nextBeat=audio.currentTime+.145;
 }
 function launch(){
- resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=helperCharge=0;event=null;
+ resetActors();clearInput();dialogue=0;openingFade=0;contactAfter=0;cabNotices.clear();cabLineIndex=0;elapsed=intro=windCharge=0;event=null;windRide=null;
  closeTime=0;stumbleUntil=0;jagyeongLineIndex=0;stumbleSpeech="";nearBeat=0;mode='intro';followCamera(10);main.dataset.phase=mode;beat=0;nextBeat=0;
  $('cover').hidden=true;$('skip').hidden=true;
  Object.assign(d,{x:171,y:305,face:-1});Object.assign(j,{x:190,y:288,face:-1});note(310)
@@ -546,14 +546,15 @@ function pursue(a,target,speed,dt){
  toward(a,a.waypoint??target,speed,dt);
 }
 const NAV_STEP=8;
-function canFollowLine(from,to){
+function canFollowLine(from,to,clearance=7){
  const dx=to.x-from.x,dy=to.y-from.y;
- const left=Math.floor((Math.min(from.x,to.x)-7)/W),right=Math.floor((Math.max(from.x,to.x)+7)/W);
- const top=Math.floor((Math.min(from.y,to.y)-7)/TILE),bottom=Math.floor((Math.max(from.y,to.y)+7)/TILE);
+ const left=Math.floor((Math.min(from.x,to.x)-clearance)/W),right=Math.floor((Math.max(from.x,to.x)+clearance)/W);
+ const top=Math.floor((Math.min(from.y,to.y)-clearance)/TILE),bottom=Math.floor((Math.max(from.y,to.y)+clearance)/TILE);
  for(let row=top;row<=bottom;row++)for(let col=left;col<=right;col++){
   for(const [x,y,w,h] of layouts[layoutIndex(col,row)]){
-   const minX=col*W+x-6.999,maxX=col*W+x+w+6.999;
-   const minY=row*TILE+y-6.999,maxY=row*TILE+y+h+6.999;
+   const edge=clearance-.001;
+   const minX=col*W+x-edge,maxX=col*W+x+w+edge;
+   const minY=row*TILE+y-edge,maxY=row*TILE+y+h+edge;
    if(!dx&&(from.x<=minX||from.x>=maxX)||!dy&&(from.y<=minY||from.y>=maxY))continue;
    const a=dx?(minX-from.x)/dx:-Infinity,b=dx?(maxX-from.x)/dx:Infinity;
    const c=dy?(minY-from.y)/dy:-Infinity,d=dy?(maxY-from.y)/dy:Infinity;
@@ -639,21 +640,52 @@ function advanceDialogue(){
  else note(525,.07,.022);
 }
 canvas.addEventListener('click',advanceDialogue);
-function canCall(){return mode==='play'&&!event&&helperCharge>=HELPER_CHARGE}
-function call(){
- if(!canCall())return;
- helperCharge=0;stumbleUntil=0;closeTime=0;
- event={called:true,time:0,phase:'approach',grabStart:0};
- d.escape=null;d.escort=null;d.waypoint=null;j.route=[];j.routeGoal=null;j.routeRefresh=0;
- note(620,.12);note(880,.11,.04,.09);
+function canRide(){return mode==='play'&&!windRide&&windCharge>=WIND_CHARGE}
+function startWindRide(){
+ if(!canRide())return;
+ windCharge=0;closeTime=0;
+ windRide={time:0,target:null,heading:Math.atan2(h.y-j.y,h.x-j.x)};
+ note(660,.12);note(910,.11,.04,.085);
 }
-$('helper').onclick=call;
+$('helper').onclick=startWindRide;
+function chooseRideTarget(){
+ const away=Math.atan2(h.y-j.y,h.x-j.x);
+ let best=-Infinity,target=null;
+ for(const angle of [windRide.heading,...Array.from({length:12},(_,i)=>away+i*Math.PI/6)]){
+  for(const distance of [68,46,25,11]){
+   const point={x:h.x+Math.cos(angle)*distance,y:h.y+Math.sin(angle)*distance};
+   if(!pass(point.x,point.y,HANGIL_CLEARANCE)||!canFollowLine(h,point,HANGIL_CLEARANCE))continue;
+   const gain=dist(j,point)-dist(j,h);
+   const score=distance*.52+gain*.9+Math.cos(angle-windRide.heading)*25;
+   if(score>best){best=score;target={...point,angle}}
+   break;
+  }
+ }
+ return target;
+}
+function rideWind(dt){
+ if(!windRide)return false;
+ windRide.time+=dt;
+ if(windRide.time>=WIND_DURATION){
+  windRide=null;note(530,.095,.035);
+  return false;
+ }
+ let target=windRide.target;
+ if(!target||dist(h,target)<3)windRide.target=target=chooseRideTarget();
+ if(target){
+  windRide.heading=target.angle;
+  const length=dist(h,target),ratio=Math.min(218,length/dt)/length;
+  moveHangil((target.x-h.x)*ratio,(target.y-h.y)*ratio,dt);
+  if(!h.running)windRide.target=null;
+ }
+ return true;
+}
 const moveKeys=['arrowleft','arrowright','arrowup','arrowdown','a','d','w','s'];
 addEventListener('keydown',e=>{
  const k=e.key.toLowerCase();
  if(mode==='intro'&&(k==='enter'||k===' ')){e.preventDefault();if(!e.repeat)advanceDialogue();return}
  if(mode==='play'&&(moveKeys.includes(k)||k==='e'))e.preventDefault();
- keys.add(k);if(!e.repeat&&k==='e')call();
+ keys.add(k);if(!e.repeat&&k==='e')startWindRide();
 });
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 function end(){
@@ -674,7 +706,7 @@ function startGrab(){
 }
 function grabNearby(){
  if(event||isStumbling()||elapsed<contactAfter||!overlapsDeokhyung())return false;
- event={called:false,time:0};
+ event={time:0};
  startGrab();
  return true;
 }
@@ -731,21 +763,10 @@ function deokhyungGlance(){
 function updateDistraction(dt){
  if(!event)return false;
  event.time+=dt;
- const duration=event.called?HELPER_DURATION:WALKBY_GRAB;
- if(event.time>=duration){
-  event=null;contactAfter=elapsed+WALKBY_COOLDOWN;
-  d.escape=null;d.escort=null;d.waypoint=null;j.route=[];j.routeGoal=null;j.routeRefresh=0;
-  return false;
- }
- if(event.phase==='approach'){
-  pursue(d,j,192,dt);
-  if(overlapsDeokhyung()&&event.time<=duration-WALKBY_GRAB)startGrab();
- }else if(event.phase==='grab'){
-  if(event.called&&event.time-event.grabStart>=WALKBY_GRAB)event.phase='recover';
- }else{
-  evadeJagyeong(dt);
- }
- return true;
+ if(event.time<WALKBY_GRAB)return true;
+ event=null;contactAfter=elapsed+WALKBY_COOLDOWN;
+ d.escape=null;d.escort=null;d.waypoint=null;j.route=[];j.routeGoal=null;j.routeRefresh=0;
+ return false;
 }
 const chaseSpeed=time=>119+Math.min(53,time*1.12);
 function update(dt){
@@ -762,20 +783,21 @@ function update(dt){
  const wasStumbling=isStumbling();
  elapsed+=dt;
  if(!wasStumbling&&isStumbling())note(116,.11,.055);
- if(!event?.called){
-  const previous=helperCharge;
-  helperCharge=Math.min(HELPER_CHARGE,helperCharge+dt);
-  if(previous<HELPER_CHARGE&&helperCharge===HELPER_CHARGE){note(780);note(1170,.16,.045,.09)}
+ if(!windRide){
+  const previous=windCharge;
+  windCharge=Math.min(WIND_CHARGE,windCharge+dt);
+  if(previous<WIND_CHARGE&&windCharge===WIND_CHARGE){note(780);note(1170,.16,.045,.09)}
  }
  const held=(a,b)=>Number(keys.has(a)||keys.has(b));
  const x=input.x+held('d','arrowright')-held('a','arrowleft');
  const y=input.y+held('s','arrowdown')-held('w','arrowup');
  const mag=Math.max(1,Math.hypot(x,y)), stride=151;
- moveHangil(x/mag*stride,y/mag*stride,dt);
+ const riding=rideWind(dt);
+ if(!riding)moveHangil(x/mag*stride,y/mag*stride,dt);
  if(elapsed<HEAD_START){evadeJagyeong(dt);return}
  const speed=chaseSpeed(elapsed);
  const catchup=clamp((dist(h,j)-66)*1.15,0,60);
- const danger=!event&&elapsed>=stumbleUntil&&dist(h,j)<DANGER_GAP;
+ const danger=!riding&&!event&&elapsed>=stumbleUntil&&dist(h,j)<DANGER_GAP;
  closeTime=danger?closeTime+dt:0;
  if(closeTime>=DANGER_TIME){
   closeTime=0;
@@ -791,7 +813,7 @@ function update(dt){
   if(isStumbling()||grabNearby())return;
   const gap=dist(h,j);
   if(gap<39&&elapsed>=nearBeat){note(110,.13,.036);nearBeat=elapsed+.5}
-  if(gap<9)end();
+  if(!riding&&gap<9)end();
  }
 }
 function ability(id,progress,state,label){
@@ -800,12 +822,12 @@ function ability(id,progress,state,label){
  button.dataset.state=state;button.disabled=state!=='ready';button.setAttribute('aria-label',label);
 }
 function hud(){
- const active=event?.called, left=active?Math.max(0,HELPER_DURATION-event.time):0;
- const charge=Math.floor(helperCharge/HELPER_CHARGE*100);
- const state=active?'active':canCall()?'ready':'charging';
- const text=active?left.toFixed(1)+'초':event?'이벤트 중':state==='ready'?'사용 가능':charge+'%';
+ const active=Boolean(windRide), left=active?Math.max(0,WIND_DURATION-windRide.time):0;
+ const charge=Math.floor(windCharge/WIND_CHARGE*100);
+ const state=active?'active':canRide()?'ready':'charging';
+ const text=active?left.toFixed(1)+'초':state==='ready'?'사용 가능':charge+'%';
  $('time').textContent=fmt(elapsed);$('status').textContent=text;
- ability('helper',active?left/HELPER_DURATION:helperCharge/HELPER_CHARGE,state,'최고의 조력자 '+text);
+ ability('helper',active?left/WIND_DURATION:windCharge/WIND_CHARGE,state,'바람 '+text);
  $('helper').querySelector('i').dataset.left=active?left.toFixed(1):'';
 }
 function bubble(a,text,accent=false,lineLimit=74){
@@ -937,6 +959,9 @@ function pedicab(tile,time){
   const q=clamp((t-10.05)/2.6,0,1);
   streetPerson(188+q*49,tile+262+q*8,'passenger',time,1,q<1?1:0);
  }
+ drawBicycle(x,foot,time,moving,side,aboard?'passenger':null,-1);
+}
+function drawBicycle(x,foot,time,moving,side,rider,face){
  const pedal=moving&&Math.floor(time*12)%2?1:0;
  rect(c,'#1d243562',x-7,foot+1,14,4);
  if(side){
@@ -945,13 +970,16 @@ function pedicab(tile,time){
    rect(c,'#252635',wheel-1,foot-2,3,3);
   }
   rect(c,'#9e7774',x-7,foot-5,15,2);
-  rect(c,'#593e51',x+1,foot-8,7,2);
-  sprite(c,x-2,foot-4,'driver',time,moving?'pedal':'idle',-1,.43);
-  rect(c,'#97909d',x-8,foot-9,5,1);
+  const back=x-face*6;
+  rect(c,'#593e51',back-3,foot-8,7,2);
+  if(rider==='h')sprite(c,back,foot-5,'h',time,'ride',face,SPRITE_SCALE);
+  sprite(c,x+face*3,foot-4,'driver',time,moving?'pedal':'idle',face,.43);
+  rect(c,'#97909d',x+face*6-2,foot-9,5,1);
   return;
  }
  rect(c,'#593e51',x-5,foot-10,10,5);
- if(aboard)streetPerson(x+4,foot-7,'passenger',time,1,-1,'front');
+ if(rider==='passenger')streetPerson(x+4,foot-7,'passenger',time,1,-1,'front');
+ if(rider==='h')sprite(c,x+4,foot-8,'h',time,'ride',1,SPRITE_SCALE);
  sprite(c,x,foot-5,'driver',time,moving?'pedal':'idle',1,.43);
  rect(c,'#202231',x-2,foot-6,5,10);
  rect(c,'#70616e',x-1,foot-5,2,8);
@@ -1041,6 +1069,10 @@ function draw(t){
  actors.sort((a,b)=>a[0].y-b[0].y);
  if(event?.phase==='grab')actors.sort((a,b)=>Number(a[1]==='d')-Number(b[1]==='d'));
  for(const [a,kind,pose] of actors){
+  if(kind==='h'&&windRide){
+   drawBicycle(h.x,h.y,t,h.running,Math.abs(h.dx)>Math.abs(h.dy),'h',h.face);
+   continue;
+  }
   const speaking=mode==='intro'&&lines[dialogue]?.[0]===kind;
   sprite(c,a.x+(kind==="d"&&event?.phase==="grab"?4:0),a.y-(speaking?Math.abs(Math.sin(t*8))*2.2:0),kind,t,pose,a.face,SPRITE_SCALE,kind==="d"?deokhyungGlance():0);
  }
@@ -1053,7 +1085,7 @@ function draw(t){
   light.addColorStop(1,'#111d3bbd');
   c.fillStyle=light;c.fillRect(0,0,W,H);
  }
- if(mode==='play'&&elapsed>=HEAD_START&&!event&&!isStumbling()&&dist(h,j)<42){
+ if(mode==='play'&&!windRide&&elapsed>=HEAD_START&&!event&&!isStumbling()&&dist(h,j)<42){
   c.strokeStyle='rgba(191,61,45,'+((42-dist(h,j))/45)+')';c.lineWidth=14;c.strokeRect(4,4,W-8,H-8);
  }
  if(mode==='play'){
@@ -1088,15 +1120,14 @@ function draw(t){
    c.fillStyle='#ffe8b7';c.fillText('START!!!',160,219);c.textAlign='start';
   }
  }else if(mode==='play'){
-  if(event?.called&&event.time<.13)bubble(h,'도와줘...!');
-  else if(event?.called&&event.time<.29)bubble(h,'조력자! 조력자! 조력자!',true);
+  if(windRide&&windRide.time<.7)bubble(h,'타세요!',true);
   else if(event?.phase==='grab'){
    const step=(event.time-event.grabStart)/.72;
    if(step%1<.86)bubble(d,['살려줘!!!','잠깐만!!!','아이고!!','형!!!'][Math.floor(step)%4]);
   }else if(elapsed<stumbleUntil){
    if(!isStumbling()&&stumbleSpeech)bubble(j,stumbleSpeech);
   }
-  else if(elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
+  else if(!windRide&&elapsed>=HEAD_START&&!event&&dist(h,j)<DANGER_GAP){bubble(h,'!',true);rect(c,'#91ebff',(h.x-camera.x)*camera.zoom+9,(h.y-camera.y)*(camera.zoom*DEPTH)-29,2,4)}
  }
  if(mode==='intro'&&openingFade<OPENING_FADE){
   const progress=openingFade/OPENING_FADE;
@@ -1124,6 +1155,7 @@ launch();fitCanvas();draw(performance.now()/1000);document.fonts?.load("12px Gal
 
 
 </html>
+
 
 
 
